@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/vein-mark.png" alt="Vein Logo" width="96" height="96" />
+<img src="docs/banner.jpg" alt="Vein — native chat &amp; voice built with Blood" width="100%" />
 
 # Vein
 
@@ -14,6 +14,13 @@
 No Electron. No browser runtime. Native GPU rendering (`D3D12` · `Metal` · `wgpu/Vulkan`), SQLite persistence, WebSockets, real-time voice audio, and 5-language i18n.
 
 </div>
+
+---
+
+## Promo Video
+
+- [Watch the 16:9 Promo Video (1080p · 60fps)](docs/vein-promo-16x9.mp4)
+- [Direct MP4 Download (9.8 MB)](https://github.com/Th3Monarch/vein/raw/main/docs/vein-promo-16x9.mp4)
 
 ---
 
