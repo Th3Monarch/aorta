@@ -1,0 +1,1454 @@
+namespace client
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct SavedSession {
+    pub server_url: str,
+    pub token: str,
+    pub user_id: i64,
+    pub username: str,
+    pub role: str = "member",
+}
+
+pub fn config_dir_path() -> str needs { std.sys.Env } {
+    if std.path.host_flavor() is .Windows {
+        match std.sys.Env.var("APPDATA") {
+            .Some(dir) if !dir.trim().is_empty() => return std.path.join(dir, "Vein")
+            _ => return "."
+        }
+    }
+    if std.os.macos() {
+        match std.sys.Env.var("HOME") {
+            .Some(home) if !home.trim().is_empty() => return std.path.join(std.path.join(home, "Library/Application Support"), "Vein")
+            _ => return "."
+        }
+    }
+    match std.sys.Env.var("XDG_CONFIG_HOME") {
+        .Some(xdg) if !xdg.trim().is_empty() => std.path.join(xdg, "vein")
+        _ => match std.sys.Env.var("HOME") {
+            .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, ".config"), "vein")
+            _ => "."
+        }
+    }
+}
+
+pub fn session_file_path() -> str needs { std.sys.Env } {
+    let dir = config_dir_path()
+    if dir == "." { "vein-session.json" } else { std.path.join(dir, "session.json") }
+}
+
+pub fn prefs_file_path() -> str needs { std.sys.Env } {
+    let dir = config_dir_path()
+    if dir == "." { "vein-prefs.json" } else { std.path.join(dir, "prefs.json") }
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UserPrefs {
+    pub lang: str = "es",
+    pub audio_in_dev: i32 = -1,
+    pub audio_out_dev: i32 = -1,
+    pub audio_in_gain: i32 = 100,
+    pub audio_out_vol: i32 = 100,
+    pub audio_vad_thresh: i32 = 5,
+    pub bg_preset: str = "vein_hero",
+    pub bg_custom_path: str = "",
+    pub bg_blur: i32 = 0,
+    pub bg_contrast: i32 = 100,
+    pub bg_brightness: i32 = 100,
+    pub bg_saturation: i32 = 100,
+    pub bg_scrim_dim: i32 = 54,
+    pub panel_opacity: i32 = 88,
+    pub show_canopy: bool = false,
+}
+
+pub fn load_prefs() -> UserPrefs needs { std.sys.Env, std.sys.Fs } {
+    let p = prefs_file_path()
+    let txt = try { std.sys.Fs.read_text(p)? } catch { _ => return UserPrefs {} }
+    try { std.json.decode<UserPrefs>(txt)? } catch { _ => UserPrefs {} }
+}
+
+pub fn save_prefs(path: str, prefs: UserPrefs) needs { std.sys.Fs } {
+    let _ = try {
+        let parent = std.path.parent(path)?
+        std.sys.Fs.make_dir_all(parent)?
+    } catch { _ => () }
+    let encoded = std.json.encode<UserPrefs>(prefs)
+    let _ = try { std.sys.write_text(path, encoded)? } catch { _ => () }
+}
+
+pub fn enum_audio_devices() -> (Vec<str>, Vec<str>) needs { VeinAudioSys } {
+    let ins: Vec<str> = []
+    let outs: Vec<str> = []
+    let buf = std.bytes.Bytes.with_capacity(256)
+    for _ in 0..256 { buf.push_byte(0u8) }
+
+    let ic = VeinAudioSys.input_count()
+    let imax = if ic > 16 { 16 } else if ic < 0 { 0 } else { ic }
+    for i in 0..imax {
+        let n = VeinAudioSys.input_name(i, mut buf.slice_mut(0, 256), 256)
+        if n > 0 {
+            let tmp = std.bytes.Bytes.with_capacity(n.to_u64())
+            let bv = buf.view_of()
+            for j in 0..n.to_u64() { tmp.push_byte(bv[j]) }
+            ins.push(tmp.to_str() ?? "Micrófono ${i + 1}")
+        } else {
+            ins.push("Micrófono ${i + 1}")
+        }
+    }
+
+    let oc = VeinAudioSys.output_count()
+    let omax = if oc > 16 { 16 } else if oc < 0 { 0 } else { oc }
+    for i in 0..omax {
+        let n = VeinAudioSys.output_name(i, mut buf.slice_mut(0, 256), 256)
+        if n > 0 {
+            let tmp = std.bytes.Bytes.with_capacity(n.to_u64())
+            let bv = buf.view_of()
+            for j in 0..n.to_u64() { tmp.push_byte(bv[j]) }
+            outs.push(tmp.to_str() ?? "Salida ${i + 1}")
+        } else {
+            outs.push("Salida ${i + 1}")
+        }
+    }
+    (ins, outs)
+}
+
+pub fn downloads_dir_path() -> str needs { std.sys.Env } {
+    if std.path.host_flavor() is .Windows {
+        return match std.sys.Env.var("USERPROFILE") {
+            .Some(dir) if !dir.trim().is_empty() => std.path.join(std.path.join(dir, "Downloads"), "Vein")
+            _ => "downloads"
+        }
+    }
+    match std.sys.Env.var("HOME") {
+        .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, "Downloads"), "Vein")
+        _ => "downloads"
+    }
+}
+
+@derive(std.Eq, std.Show)
+pub enum PickTarget {
+    Attachment,
+    Avatar,
+    Banner,
+    GuildIcon,
+    GuildBanner,
+}
+
+pub struct DecodedImage {
+    pub upload_id: str,
+    pub pixels: Vec<u8>,
+    pub w: u64,
+    pub h: u64,
+}
+
+pub fn load_session() -> Option<SavedSession> needs { std.sys.Env, std.sys.Fs } {
+    let p = session_file_path()
+    let txt = try { std.sys.Fs.read_text(p)? } catch { _ => return .None }
+    try { .Some(std.json.decode<SavedSession>(txt)?) } catch { _ => .None }
+}
+
+pub fn save_session(path: str, session: SavedSession) needs { std.sys.Fs } {
+    let _ = try {
+        let parent = std.path.parent(path)?
+        std.sys.Fs.make_dir_all(parent)?
+    } catch { _ => () }
+    let encoded = std.json.encode<SavedSession>(session)
+    let _ = try { std.sys.write_text(path, encoded)? } catch { _ => () }
+}
+
+pub fn clear_session(path: str) needs { std.sys.Fs } {
+    let _ = try { std.sys.Fs.remove(path)? } catch { _ => () }
+}
+
+pub enum NetCmd {
+    SetSessionPath { path: str },
+    SetPrefsPath { path: str },
+    SavePrefs { prefs: UserPrefs },
+    SetDownloadsDir { dir: str },
+    RefreshAudioDevices,
+    ApplyAudioConfig { in_dev: i32, out_dev: i32, in_gain: i32, out_vol: i32, vad_thresh: i32 },
+    SetMicTest { active: bool },
+    PickAppBackground,
+    Register { server_url: str, username: str, password: str, invite_code: str },
+    Login { server_url: str, username: str, password: str },
+    ConnectExisting { session: SavedSession },
+    LoadMessages { channel_id: i64, before_id: i64 },
+    SendMessage { channel_id: i64, body: str, reply_to_id: i64, attachment_ids: Vec<str>, client_msg_id: str },
+    PickAndUpload { target: PickTarget },
+    FetchImage { upload_id: str },
+    DownloadAttachment { upload_id: str, filename: str },
+    UpdateProfile {
+        display_name: str,
+        pronouns: str,
+        presence_status: str,
+        bio: str,
+        status_text: str,
+        accent_hex: str,
+        avatar_id: str,
+        banner_id: str,
+        banner_hex: str,
+        avatar_frame: str,
+        badges: str,
+    },
+    QuickStatus { presence_status: str, status_text: str, update_status_text: bool },
+    LoadAccountInfo,
+    UpdateUsername { username: str, current_password: str },
+    ChangePassword { current_password: str, new_password: str },
+    RevokeOtherSessions,
+    EditMessage { message_id: i64, body: str },
+    DeleteMessage { message_id: i64 },
+    TogglePin { message_id: i64 },
+    LoadPins { channel_id: i64 },
+    ToggleReaction { message_id: i64, emoji: str },
+    OpenDm { user_id: i64 },
+    MarkRead { channel_id: i64, last_message_id: i64 },
+    SendTyping { channel_id: i64 },
+    SearchMessages { query: str, channel_id: i64 },
+    CreateGuild { name: str },
+    UpdateGuild { guild_id: i64, req: shared.UpdateGuildRequest },
+    DeleteGuild { guild_id: i64 },
+    LeaveGuild { guild_id: i64 },
+    LoadGuildRoles { guild_id: i64 },
+    CreateGuildRole { guild_id: i64, name: str, color_hex: str, is_admin: bool },
+    DeleteGuildRole { guild_id: i64, role_id: i64 },
+    AssignCustomRole { guild_id: i64, user_id: i64, custom_role_id: i64 },
+    LoadGuildInvites { guild_id: i64 },
+    CreateGuildInvite { guild_id: i64, max_uses: i64 },
+    DeleteGuildInvite { guild_id: i64, code: str },
+    JoinByInvite { code: str },
+    LoadAuditLogs { guild_id: i64, actor_id: i64, action: str },
+    CreateChannel { guild_id: i64, name: str, topic: str, kind: str },
+    UpdateChannel { channel_id: i64, name: str, topic: str },
+    DeleteChannel { channel_id: i64 },
+    UpdateMemberRole { guild_id: i64, user_id: i64, role: str },
+    BanMember { guild_id: i64, user_id: i64, banned: bool },
+    JoinVoice { channel_id: i64 },
+    LeaveVoice,
+    SetVoiceMute { muted: bool },
+    SetVoiceDeafen { deafened: bool },
+    SignOut,
+    Shutdown,
+}
+
+pub enum NetEvent {
+    Joined { session: SavedSession },
+    Bootstrapped { data: shared.BootstrapResponse },
+    MessagesLoaded { channel_id: i64, messages: Vec<shared.Message>, prepend: bool, has_more: bool },
+    PinsLoaded { channel_id: i64, messages: Vec<shared.Message> },
+    DmOpened { channel: shared.Channel },
+    SearchResults { results: Vec<shared.SearchHit> },
+    MessageCreated { message: shared.Message },
+    MessageUpdated { message: shared.Message },
+    SendFailed { client_msg_id: str, retryable: bool, message: str },
+    ServerEvent { event: shared.ServerEvent },
+    WsStatus { connected: bool },
+    JoinError { message: str },
+    ToastError { message: str },
+    ToastInfo { message: str },
+    Uploaded { target: PickTarget, attachment: shared.Attachment },
+    ImageDecoded { img: DecodedImage },
+    ProfileUpdated { me: shared.UserInfo },
+    GuildUpdated { guild: shared.Guild },
+    ChannelUpdated { channel: shared.Channel },
+    AccountInfoLoaded { info: shared.AccountInfoResponse },
+    UsernameUpdated { me: shared.UserInfo },
+    SessionsUpdated { active_sessions: i64, message: str },
+    VoiceJoined { channel_id: i64, audio_mode: i32 },
+    VoiceLeft,
+    LocalSpeaking { speaking: bool },
+    AudioDevicesLoaded { inputs: Vec<str>, outputs: Vec<str> },
+    AudioLevel { level: i32 },
+    MicTestState { active: bool, audio_mode: i32 },
+    AppBackgroundPicked { path: str },
+    GuildCreated { data: shared.CreateGuildResponse },
+    GuildLeft { guild_id: i64 },
+    GuildJoined { data: shared.JoinInviteResponse },
+    GuildRolesLoaded { guild_id: i64, roles: Vec<shared.GuildRole> },
+    GuildInvitesLoaded { guild_id: i64, invites: Vec<shared.GuildInvite> },
+    AuditLogsLoaded { guild_id: i64, entries: Vec<shared.AuditLogEntry> },
+}
+
+priv const HEX_ENC: [u8; 16] = ['0','1','2','3','4','5','6','7','8','9','A','B','C','D','E','F']
+
+pub fn url_encode_query(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() * 2)
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let safe = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.'
+        if safe {
+            out.push_byte(b)
+        } else if b == ' ' {
+            out.push_byte('+')
+        } else {
+            out.push_byte('%')
+            out.push_byte(HEX_ENC[(b >> 4).to_u64()])
+            out.push_byte(HEX_ENC[(b & 0x0f).to_u64()])
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn normalize_base_url(raw: str) -> str {
+    let s = raw.trim()
+    let out = if s.is_empty() { "http://127.0.0.1:8787" } else { s.clone() }
+    while out.ends_with("/") && out.len() > 1 {
+        out = out[0..(out.len() - 1)].clone()
+    }
+    if !out.starts_with("http://") && !out.starts_with("https://") {
+        let p = "http://"
+        p.push(out)
+        return p
+    }
+    out
+}
+
+pub fn to_ws_url(base_url: str, token: str) -> str {
+    let rest = if base_url.starts_with("https://") {
+        let u = "wss://"
+        u.push(base_url[8..base_url.len()])
+        u
+    } else if base_url.starts_with("http://") {
+        let u = "ws://"
+        u.push(base_url[7..base_url.len()])
+        u
+    } else {
+        let u = "ws://"
+        u.push(base_url)
+        u
+    }
+    rest.push("/ws?token=")
+    rest.push(token)
+    rest
+}
+
+priv fn with_bearer_opt(move req: http.ClientRequest, token: str) -> Option<http.ClientRequest> {
+    try { .Some(req.with_bearer(token)?) } catch { _ => .None }
+}
+
+priv fn do_get_json<T: std.Json>(url: str, token: str) -> T needs { http.Client } fails { http.ClientError } {
+    let req = http.ClientRequest.get(url)
+    let .Some(authed) = with_bearer_opt(move req, token) else {
+        fail http.ClientError.Request { method: .Get, url: url.clone(), kind: http.RequestError.InvalidUrl { detail: "invalid token" } }
+    }
+    http.Client.execute(authed)?.filter_status_ok()?.json<T>()?
+}
+
+priv fn do_bootstrap(base: str, token: str, sess_path: str, ev_tx: std.sync.Sink<NetEvent>) needs { http.Client, std.sys.Fs } {
+    let url = "${base}/api/bootstrap"
+    let req = http.ClientRequest.get(url)
+    let .Some(authed) = with_bearer_opt(move req, token) else {
+        let _ = ev_tx.try_send(NetEvent.JoinError { message: "Invalid session token" })
+        return
+    }
+    let res = match (try { http.Client.execute(authed)? }) {
+        .Ok(r) => r
+        .Err(_) => {
+            let _ = ev_tx.try_send(NetEvent.JoinError { message: "Could not reach server — check URL and connection" })
+            return
+        }
+    }
+    if res.status == 401 || res.status == 403 {
+        clear_session(sess_path)
+        let msg = if res.status == 403 { "Account is banned" } else { "Session expired — please sign in again" }
+        let _ = ev_tx.try_send(NetEvent.JoinError { message: msg })
+        return
+    }
+    match (try { res.filter_status_ok()?.json<shared.BootstrapResponse>()? }) {
+        .Ok(data) => {
+            let first_ch: Option<i64> = .None
+            for ch in data.channels {
+                if ch.kind == "text" { first_ch = .Some(ch.id); break }
+            }
+            let _ = ev_tx.try_send(NetEvent.Bootstrapped { data })
+            if first_ch is .Some(ch_id) {
+                let m_url = "${base}/api/channels/${ch_id}/messages?limit=50"
+                match (try do_get_json<shared.MessagesResponse>(m_url, token)) {
+                    .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.MessagesLoaded { channel_id: ch_id, messages: resp.messages, prepend: false, has_more: resp.has_more }) }
+                    .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to load channel messages" }) }
+                }
+            }
+        }
+        .Err(_) => { let _ = ev_tx.try_send(NetEvent.JoinError { message: "Could not load workspace — check server and session" }) }
+    }
+}
+
+priv fn pick_file_windows(images_only: bool) -> Option<str> needs { std.sys.Process } {
+    let cmd = if std.path.host_flavor() is .Windows {
+        let filter = if images_only {
+            "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg"
+        } else {
+            "All files (*.*)|*.*"
+        }
+        let ps = "Add-Type -AssemblyName System.Windows.Forms; $$d = New-Object System.Windows.Forms.OpenFileDialog; $$d.Filter = '${filter}'; if ($$d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::Out.Write($$d.FileName) }"
+        std.sys.Command {
+            program: "powershell.exe",
+            args: ["-NoProfile", "-STA", "-Command", ps],
+            cwd: "",
+            env: .None,
+            stdout: std.sys.Stream.Capture,
+            stderr: std.sys.Stream.Capture,
+            timeout_ns: 120_000_000_000u64,
+            raw_win_args: .None,
+        }
+    } else if std.os.macos() {
+        let script = if images_only {
+            "POSIX path of (choose file of type {\"public.png\", \"public.jpeg\"})"
+        } else {
+            "POSIX path of (choose file)"
+        }
+        std.sys.Command {
+            program: "osascript",
+            args: ["-e", script],
+            cwd: "",
+            env: .None,
+            stdout: std.sys.Stream.Capture,
+            stderr: std.sys.Stream.Capture,
+            timeout_ns: 120_000_000_000u64,
+            raw_win_args: .None,
+        }
+    } else {
+        let args: Vec<str> = if images_only {
+            ["--file-selection", "--file-filter=Images | *.png *.jpg *.jpeg"]
+        } else {
+            ["--file-selection"]
+        }
+        std.sys.Command {
+            program: "zenity",
+            args,
+            cwd: "",
+            env: .None,
+            stdout: std.sys.Stream.Capture,
+            stderr: std.sys.Stream.Capture,
+            timeout_ns: 120_000_000_000u64,
+            raw_win_args: .None,
+        }
+    }
+    let out = std.sys.Process.run(cmd) catch { _ => return .None }
+    let trimmed = out.stdout.trim().clone()
+    if trimmed.is_empty() { .None } else { .Some(trimmed) }
+}
+
+priv fn handle_net_cmd(
+    move cmd: NetCmd,
+    mut sess_path: str,
+    mut prefs_path: str,
+    mut dl_dir: str,
+    mut base: str,
+    mut token: str,
+    mut want_ws: bool,
+    mut voice_ch_id: i64,
+    mut voice_muted: bool,
+    mut voice_deafened: bool,
+    mut voice_dirty: bool,
+    mut mic_test_active: bool,
+    mut vad_thresh: i32,
+    ev_tx: std.sync.Sink<NetEvent>,
+) -> bool needs { http.Client, std.sys.Fs, std.sys.Process, VeinAudioSys } {
+    match move cmd {
+        .SetSessionPath { path } => {
+            sess_path = path
+        }
+        .SetPrefsPath { path } => {
+            prefs_path = path
+        }
+        .SavePrefs { prefs } => {
+            save_prefs(prefs_path, prefs)
+        }
+        .SetDownloadsDir { dir } => {
+            dl_dir = dir
+        }
+        .RefreshAudioDevices => {
+            let (inputs, outputs) = enum_audio_devices()
+            let _ = ev_tx.try_send(NetEvent.AudioDevicesLoaded { inputs, outputs })
+        }
+        .ApplyAudioConfig { in_dev, out_dev, in_gain, out_vol, vad_thresh: vt } => {
+            vad_thresh = if vt < 1 { 1 } else if vt > 40 { 40 } else { vt }
+            VeinAudioSys.set_config(in_gain, out_vol, vad_thresh, if mic_test_active { 1 } else { 0 })
+            let _ = VeinAudioSys.set_devices(in_dev, out_dev)
+        }
+        .SetMicTest { active } => {
+            if active {
+                let mode = VeinAudioSys.start_test()
+                mic_test_active = mode > 0
+                let _ = ev_tx.try_send(NetEvent.MicTestState { active: mic_test_active, audio_mode: mode })
+                if mode == 0 {
+                    let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se encontró dispositivo de audio local para probar" })
+                }
+            } else {
+                VeinAudioSys.stop_test()
+                mic_test_active = false
+                let _ = ev_tx.try_send(NetEvent.MicTestState { active: false, audio_mode: 0 })
+            }
+        }
+        .PickAppBackground => {
+            if pick_file_windows(true) is .Some(path) {
+                let _ = ev_tx.try_send(NetEvent.AppBackgroundPicked { path })
+            }
+        }
+        .Register { server_url, username, password, invite_code } => {
+            let b = normalize_base_url(server_url)
+            let url = "${b}/api/register"
+            let req = http.ClientRequest.post(url).with_json<shared.RegisterRequest>(shared.RegisterRequest {
+                username: username.clone(),
+                password: password.clone(),
+                invite_code: invite_code.clone(),
+            })
+            match (try {
+                let res = http.Client.execute(req)?
+                if !res.is_ok() {
+                    let err_txt = try { res.json<shared.ErrorResponse>()?.error } catch { _ => "registration rejected" }
+                    let _ = ev_tx.try_send(NetEvent.JoinError { message: err_txt })
+                    return false
+                }
+                res.json<shared.AuthResponse>()?
+            }) {
+                .Ok(ar) => {
+                    let session = SavedSession {
+                        server_url: b.clone(),
+                        token: ar.token.clone(),
+                        user_id: ar.user_id,
+                        username: ar.username.clone(),
+                        role: ar.role.clone(),
+                    }
+                    save_session(sess_path, session)
+                    base = b
+                    token = ar.token
+                    want_ws = true
+                    let _ = ev_tx.try_send(NetEvent.Joined { session })
+                    do_bootstrap(base, token, sess_path, ev_tx)
+                }
+                .Err(_) => {
+                    let _ = ev_tx.try_send(NetEvent.JoinError { message: "Could not reach server at ${b}" })
+                }
+            }
+        }
+        .Login { server_url, username, password } => {
+            let b = normalize_base_url(server_url)
+            let url = "${b}/api/login"
+            let req = http.ClientRequest.post(url).with_json<shared.LoginRequest>(shared.LoginRequest {
+                username: username.clone(),
+                password: password.clone(),
+            })
+            match (try {
+                let res = http.Client.execute(req)?
+                if !res.is_ok() {
+                    let err_txt = try { res.json<shared.ErrorResponse>()?.error } catch { _ => "invalid credentials" }
+                    let _ = ev_tx.try_send(NetEvent.JoinError { message: err_txt })
+                    return false
+                }
+                res.json<shared.AuthResponse>()?
+            }) {
+                .Ok(ar) => {
+                    let session = SavedSession {
+                        server_url: b.clone(),
+                        token: ar.token.clone(),
+                        user_id: ar.user_id,
+                        username: ar.username.clone(),
+                        role: ar.role.clone(),
+                    }
+                    save_session(sess_path, session)
+                    base = b
+                    token = ar.token
+                    want_ws = true
+                    let _ = ev_tx.try_send(NetEvent.Joined { session })
+                    do_bootstrap(base, token, sess_path, ev_tx)
+                }
+                .Err(_) => {
+                    let _ = ev_tx.try_send(NetEvent.JoinError { message: "Could not reach server at ${b}" })
+                }
+            }
+        }
+        .ConnectExisting { session } => {
+            base = normalize_base_url(session.server_url)
+            token = session.token.clone()
+            want_ws = true
+            let _ = ev_tx.try_send(NetEvent.Joined { session })
+            do_bootstrap(base, token, sess_path, ev_tx)
+        }
+        .LoadMessages { channel_id, before_id } => {
+            if token.is_empty() { return false }
+            let url = if before_id > 0 {
+                "${base}/api/channels/${channel_id}/messages?before_id=${before_id}&limit=50"
+            } else {
+                "${base}/api/channels/${channel_id}/messages?limit=50"
+            }
+            match (try do_get_json<shared.MessagesResponse>(url, token)) {
+                .Ok(resp) => {
+                    let _ = ev_tx.try_send(NetEvent.MessagesLoaded {
+                        channel_id,
+                        messages: resp.messages,
+                        prepend: before_id > 0,
+                        has_more: resp.has_more,
+                    })
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to load messages" }) }
+            }
+        }
+        .SendMessage { channel_id, body, reply_to_id, attachment_ids, client_msg_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/channels/${channel_id}/messages"
+            let req = http.ClientRequest.post(url).with_json<shared.CreateMessageRequest>(shared.CreateMessageRequest {
+                body,
+                reply_to_id,
+                attachment_ids,
+                client_msg_id: client_msg_id.clone(),
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else {
+                let _ = ev_tx.try_send(NetEvent.SendFailed { client_msg_id, retryable: false, message: "Missing auth token" })
+                return false
+            }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.Message>()? }) {
+                            .Ok(msg) => { let _ = ev_tx.try_send(NetEvent.MessageCreated { message: msg }) }
+                            .Err(_) => { let _ = ev_tx.try_send(NetEvent.SendFailed { client_msg_id, retryable: true, message: "Invalid server response" }) }
+                        }
+                    } else {
+                        let retryable = resp.status >= 500
+                        let _ = ev_tx.try_send(NetEvent.SendFailed { client_msg_id, retryable, message: "Failed to send (HTTP ${resp.status})" })
+                    }
+                }
+                .Err(_) => {
+                    let _ = ev_tx.try_send(NetEvent.SendFailed { client_msg_id, retryable: true, message: "Connection lost — waiting to retry" })
+                }
+            }
+        }
+        .PickAndUpload { target } => {
+            if token.is_empty() { return false }
+            let images_only = target is .Avatar || target is .Banner || target is .GuildIcon || target is .GuildBanner
+            let .Some(path) = pick_file_windows(images_only) else { return false }
+            let bytes = std.sys.Fs.read_regular_bounded(path, shared.MAX_UPLOAD_BYTES) catch {
+                _ => {
+                    let _ = ev_tx.try_send(NetEvent.ToastError { message: "Could not read file (max 10 MB)" })
+                    return false
+                }
+            }
+            let raw_vec: Vec<u8> = []
+            let bv = bytes.view_of()
+            for i in 0..bv.len() { raw_vec.push(bv[i]) }
+            let fname = shared.sanitize_filename(path)
+            let url = "${base}/api/uploads"
+            let req = http.ClientRequest.post(url).with_bytes_body(move raw_vec)
+            let .Some(r1) = with_bearer_opt(move req, token) else { return false }
+            let r2 = try { r1.with_header("X-Filename", url_encode_query(fname))? } catch {
+                _ => return false
+            }
+            let r3 = try { r2.with_header("Content-Type", "application/octet-stream")? } catch {
+                _ => return false
+            }
+            match (try { http.Client.execute(r3)?.filter_status_ok()?.json<shared.Attachment>()? }) {
+                .Ok(att) => {
+                    if att.is_image {
+                        if (try { image.decode(bytes.view_of(), image.Caps.default())? }) is .Ok(img) {
+                            let _ = ev_tx.try_send(NetEvent.ImageDecoded {
+                                img: DecodedImage {
+                                    upload_id: att.id.clone(),
+                                    pixels: img.pixels,
+                                    w: img.w.to_u64(),
+                                    h: img.h.to_u64(),
+                                },
+                            })
+                        }
+                    }
+                    let _ = ev_tx.try_send(NetEvent.Uploaded { target, attachment: att })
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Upload failed (max 10 MB)" }) }
+            }
+        }
+        .FetchImage { upload_id } => {
+            if token.is_empty() || upload_id.is_empty() { return false }
+            let url = "${base}/api/uploads/${upload_id}"
+            let req = http.ClientRequest.get(url).with_max_response_bytes(11_000_000u64)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let resp_opt: Option<http.ClientResponse> = try { .Some(http.Client.execute(r)?.filter_status_ok()?) } catch { _ => .None }
+            let .Some(resp) = resp_opt else { return false }
+            match (try { image.decode(resp.bytes(), image.Caps.default())? }) {
+                .Ok(img) => {
+                    let _ = ev_tx.try_send(NetEvent.ImageDecoded {
+                        img: DecodedImage {
+                            upload_id,
+                            pixels: img.pixels,
+                            w: img.w.to_u64(),
+                            h: img.h.to_u64(),
+                        },
+                    })
+                }
+                .Err(_) => ()
+            }
+        }
+        .DownloadAttachment { upload_id, filename } => {
+            if token.is_empty() || upload_id.is_empty() { return false }
+            let url = "${base}/api/uploads/${upload_id}"
+            let req = http.ClientRequest.get(url).with_max_response_bytes(11_000_000u64)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()? }) {
+                .Ok(resp) => {
+                    let safe = shared.sanitize_filename(filename)
+                    let _ = try { std.sys.Fs.make_dir_all(dl_dir)? } catch { _ => () }
+                    let dest = std.path.join(dl_dir, safe)
+                    let saved = try { std.sys.Fs.write_atomic(dest, resp.bytes())?; true } catch { _ => false }
+                    if saved {
+                        let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Saved to ${dest}" })
+                    } else {
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: "Could not save file" })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Download failed" }) }
+            }
+        }
+        .UpdateProfile { display_name, pronouns, presence_status, bio, status_text, accent_hex, avatar_id, banner_id, banner_hex, avatar_frame, badges } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/profile"
+            let req = http.ClientRequest.patch(url).with_json<shared.UpdateProfileRequest>(shared.UpdateProfileRequest {
+                display_name,
+                pronouns,
+                presence_status,
+                bio,
+                status_text,
+                accent_hex,
+                avatar_id,
+                banner_id,
+                banner_hex,
+                avatar_frame,
+                badges,
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.UserInfo>()? }) {
+                            .Ok(me) => {
+                                let _ = ev_tx.try_send(NetEvent.ProfileUpdated { me })
+                                let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Perfil actualizado" })
+                            }
+                            .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Respuesta inválida al guardar perfil" }) }
+                        }
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo actualizar el perfil" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo actualizar el perfil" }) }
+            }
+        }
+        .QuickStatus { presence_status, status_text, update_status_text } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/profile/status"
+            let req = http.ClientRequest.patch(url).with_json<shared.QuickStatusRequest>(shared.QuickStatusRequest {
+                presence_status,
+                status_text,
+                update_status_text,
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.UserInfo>()? }) {
+                .Ok(me) => {
+                    let _ = ev_tx.try_send(NetEvent.ProfileUpdated { me })
+                    let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Estado actualizado" })
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo actualizar el estado" }) }
+            }
+        }
+        .LoadAccountInfo => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/account"
+            match (try do_get_json<shared.AccountInfoResponse>(url, token)) {
+                .Ok(info) => { let _ = ev_tx.try_send(NetEvent.AccountInfoLoaded { info }) }
+                .Err(_) => ()
+            }
+        }
+        .UpdateUsername { username, current_password } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/account/username"
+            let req = http.ClientRequest.patch(url).with_json<shared.UpdateUsernameRequest>(shared.UpdateUsernameRequest {
+                username,
+                current_password,
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.UserInfo>()? }) {
+                            .Ok(me) => {
+                                save_session(sess_path, SavedSession {
+                                    server_url: base.clone(),
+                                    token: token.clone(),
+                                    user_id: me.id,
+                                    username: me.username.clone(),
+                                    role: me.role.clone(),
+                                })
+                                let _ = ev_tx.try_send(NetEvent.UsernameUpdated { me })
+                                let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Nombre de usuario actualizado" })
+                            }
+                            .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo cambiar el usuario" }) }
+                        }
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo cambiar el usuario" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Error de conexión" }) }
+            }
+        }
+        .ChangePassword { current_password, new_password } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/account/password"
+            let req = http.ClientRequest.post(url).with_json<shared.ChangePasswordRequest>(shared.ChangePasswordRequest {
+                current_password,
+                new_password,
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.RevokeSessionsResponse>()? }) {
+                            .Ok(sr) => {
+                                let _ = ev_tx.try_send(NetEvent.SessionsUpdated {
+                                    active_sessions: sr.active_sessions,
+                                    message: "Contraseña actualizada y otras sesiones cerradas",
+                                })
+                            }
+                            .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Respuesta inválida del servidor" }) }
+                        }
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo cambiar la contraseña" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Error de conexión" }) }
+            }
+        }
+        .RevokeOtherSessions => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/account/sessions/revoke-others"
+            let req = http.ClientRequest.post(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.RevokeSessionsResponse>()? }) {
+                .Ok(sr) => {
+                    let msg = if sr.revoked == 0 {
+                        "No había otras sesiones activas"
+                    } else {
+                        "Se cerraron ${sr.revoked} otras sesiones"
+                    }
+                    let _ = ev_tx.try_send(NetEvent.SessionsUpdated {
+                        active_sessions: sr.active_sessions,
+                        message: msg,
+                    })
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudieron cerrar las sesiones" }) }
+            }
+        }
+        .EditMessage { message_id, body } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/messages/${message_id}"
+            let req = http.ClientRequest.patch(url).with_json<shared.EditMessageRequest>(shared.EditMessageRequest { body })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.Message>()? }) {
+                .Ok(msg) => { let _ = ev_tx.try_send(NetEvent.MessageUpdated { message: msg }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to edit message" }) }
+            }
+        }
+        .DeleteMessage { message_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/messages/${message_id}"
+            let req = http.ClientRequest.delete(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try {
+                let _ = http.Client.execute(r)?.filter_status_ok()?
+                true
+            } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to delete message" }) }
+        }
+        .TogglePin { message_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/messages/${message_id}/pin"
+            let req = http.ClientRequest.post(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.Message>()? }) {
+                .Ok(msg) => { let _ = ev_tx.try_send(NetEvent.MessageUpdated { message: msg }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to update pin" }) }
+            }
+        }
+        .LoadPins { channel_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/channels/${channel_id}/pins"
+            match (try do_get_json<shared.MessagesResponse>(url, token)) {
+                .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.PinsLoaded { channel_id, messages: resp.messages }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to load pins" }) }
+            }
+        }
+        .ToggleReaction { message_id, emoji } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/messages/${message_id}/reactions"
+            let req = http.ClientRequest.post(url).with_json<shared.ToggleReactionRequest>(shared.ToggleReactionRequest { emoji })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try {
+                let _ = http.Client.execute(r)?.filter_status_ok()?
+                true
+            } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to react" }) }
+        }
+        .OpenDm { user_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/dms"
+            let req = http.ClientRequest.post(url).with_json<shared.OpenDmRequest>(shared.OpenDmRequest { user_id })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.Channel>()? }) {
+                .Ok(ch) => { let _ = ev_tx.try_send(NetEvent.DmOpened { channel: ch }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Could not open DM" }) }
+            }
+        }
+        .MarkRead { channel_id, last_message_id } => {
+            if token.is_empty() || last_message_id <= 0 { return false }
+            let url = "${base}/api/channels/${channel_id}/read"
+            let req = http.ClientRequest.post(url).with_json<shared.MarkReadRequest>(shared.MarkReadRequest { last_message_id })
+            if with_bearer_opt(move req, token) is .Some(r) {
+                let _ = try { let _ = http.Client.execute(r)?; true } catch { _ => false }
+            }
+        }
+        .SendTyping { channel_id } => {
+            if token.is_empty() || channel_id <= 0 { return false }
+            let url = "${base}/api/channels/${channel_id}/typing"
+            let req = http.ClientRequest.post(url)
+            if with_bearer_opt(move req, token) is .Some(r) {
+                let _ = try { let _ = http.Client.execute(r)?; true } catch { _ => false }
+            }
+        }
+        .SearchMessages { query, channel_id } => {
+            if token.is_empty() { return false }
+            let enc = url_encode_query(query)
+            let url = if channel_id > 0 {
+                "${base}/api/search?q=${enc}&channel_id=${channel_id}"
+            } else {
+                "${base}/api/search?q=${enc}"
+            }
+            match (try do_get_json<shared.SearchResponse>(url, token)) {
+                .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.SearchResults { results: resp.results }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Search failed" }) }
+            }
+        }
+        .CreateGuild { name } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/guilds"
+            let req = http.ClientRequest.post(url).with_json<shared.CreateGuildRequest>(shared.CreateGuildRequest { name })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            match (try { http.Client.execute(r)?.filter_status_ok()?.json<shared.CreateGuildResponse>()? }) {
+                .Ok(data) => { let _ = ev_tx.try_send(NetEvent.GuildCreated { data }) }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo crear el servidor" }) }
+            }
+        }
+        .LeaveGuild { guild_id } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/leave"
+            let req = http.ClientRequest.post(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        let _ = ev_tx.try_send(NetEvent.GuildLeft { guild_id })
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo salir del servidor" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo salir del servidor" }) }
+            }
+        }
+        .UpdateGuild { guild_id, req } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/guilds/${guild_id}"
+            let hreq = http.ClientRequest.patch(url).with_json<shared.UpdateGuildRequest>(req)
+            let .Some(r) = with_bearer_opt(move hreq, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.Guild>()? }) {
+                            .Ok(guild) => {
+                                let _ = ev_tx.try_send(NetEvent.GuildUpdated { guild })
+                            }
+                            .Err(_) => ()
+                        }
+                        let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Servidor actualizado" })
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo actualizar el servidor" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Error al actualizar el servidor" }) }
+            }
+        }
+        .LoadGuildRoles { guild_id } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/roles"
+            match (try do_get_json<shared.GuildRolesResponse>(url, token)) {
+                .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.GuildRolesLoaded { guild_id, roles: resp.roles }) }
+                .Err(_) => ()
+            }
+        }
+        .CreateGuildRole { guild_id, name, color_hex, is_admin } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/roles"
+            let req = http.ClientRequest.post(url).with_json<shared.CreateGuildRoleRequest>(shared.CreateGuildRoleRequest { name, color_hex, is_admin })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if ok {
+                let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Rol creado" })
+            } else {
+                let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo crear el rol" })
+            }
+        }
+        .DeleteGuildRole { guild_id, role_id } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/roles/${role_id}"
+            let req = http.ClientRequest.delete(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo eliminar el rol" }) }
+        }
+        .AssignCustomRole { guild_id, user_id, custom_role_id } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/members/${user_id}/custom-role"
+            let req = http.ClientRequest.patch(url).with_json<shared.AssignCustomRoleRequest>(shared.AssignCustomRoleRequest { custom_role_id })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo asignar el rol" }) }
+        }
+        .LoadGuildInvites { guild_id } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/invites"
+            match (try do_get_json<shared.GuildInvitesResponse>(url, token)) {
+                .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.GuildInvitesLoaded { guild_id, invites: resp.invites }) }
+                .Err(_) => ()
+            }
+        }
+        .CreateGuildInvite { guild_id, max_uses } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/invites"
+            let req = http.ClientRequest.post(url).with_json<shared.CreateInviteRequest>(shared.CreateInviteRequest { max_uses })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if ok {
+                let gurl = "${base}/api/guilds/${guild_id}/invites"
+                if (try do_get_json<shared.GuildInvitesResponse>(gurl, token)) is .Ok(resp) {
+                    let _ = ev_tx.try_send(NetEvent.GuildInvitesLoaded { guild_id, invites: resp.invites })
+                }
+                let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Invitación creada" })
+            } else {
+                let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo crear la invitación" })
+            }
+        }
+        .DeleteGuildInvite { guild_id, code } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/invites/${code}"
+            let req = http.ClientRequest.delete(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if ok {
+                let gurl = "${base}/api/guilds/${guild_id}/invites"
+                if (try do_get_json<shared.GuildInvitesResponse>(gurl, token)) is .Ok(resp) {
+                    let _ = ev_tx.try_send(NetEvent.GuildInvitesLoaded { guild_id, invites: resp.invites })
+                }
+            } else {
+                let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo revocar la invitación" })
+            }
+        }
+        .JoinByInvite { code } => {
+            if token.is_empty() { return false }
+            let clean = code.trim()
+            let url = "${base}/api/invites/${url_encode_query(clean)}/join"
+            let req = http.ClientRequest.post(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.JoinInviteResponse>()? }) {
+                            .Ok(data) => { let _ = ev_tx.try_send(NetEvent.GuildJoined { data }) }
+                            .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Respuesta inválida al unirse" }) }
+                        }
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "Invitación inválida" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Error al unirse al servidor" }) }
+            }
+        }
+        .LoadAuditLogs { guild_id, actor_id, action } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let q = if actor_id > 0 && !action.is_empty() {
+                "?actor_id=${actor_id}&action=${url_encode_query(action)}"
+            } else if actor_id > 0 {
+                "?actor_id=${actor_id}"
+            } else if !action.is_empty() {
+                "?action=${url_encode_query(action)}"
+            } else {
+                ""
+            }
+            let url = "${base}/api/guilds/${guild_id}/audit-logs${q}"
+            match (try do_get_json<shared.AuditLogsResponse>(url, token)) {
+                .Ok(resp) => { let _ = ev_tx.try_send(NetEvent.AuditLogsLoaded { guild_id, entries: resp.entries }) }
+                .Err(_) => ()
+            }
+        }
+        .DeleteGuild { guild_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/guilds/${guild_id}"
+            let req = http.ClientRequest.delete(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Cannot delete server (owner only / not last)" }) }
+        }
+        .CreateChannel { guild_id, name, topic, kind } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/guilds/${guild_id}/channels"
+            let req = http.ClientRequest.post(url).with_json<shared.CreateChannelRequest>(shared.CreateChannelRequest { name, topic, kind })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try {
+                let _ = http.Client.execute(r)?.filter_status_ok()?
+                true
+            } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo crear el canal" }) }
+        }
+        .UpdateChannel { channel_id, name, topic } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/channels/${channel_id}"
+            let req = http.ClientRequest.patch(url).with_json<shared.UpdateChannelRequest>(shared.UpdateChannelRequest { name, topic })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let res_opt: Result<http.ClientResponse, http.ClientError> = try { http.Client.execute(r)? }
+            match res_opt {
+                .Ok(resp) => {
+                    if resp.status >= 200 && resp.status < 300 {
+                        match (try { resp.json<shared.Channel>()? }) {
+                            .Ok(channel) => {
+                                let _ = ev_tx.try_send(NetEvent.ChannelUpdated { channel })
+                            }
+                            .Err(_) => ()
+                        }
+                        let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Canal actualizado" })
+                    } else {
+                        let err_txt = try { resp.json<shared.ErrorResponse>()?.error } catch { _ => "No se pudo actualizar el canal" }
+                        let _ = ev_tx.try_send(NetEvent.ToastError { message: err_txt })
+                    }
+                }
+                .Err(_) => { let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo actualizar el canal" }) }
+            }
+        }
+        .DeleteChannel { channel_id } => {
+            if token.is_empty() { return false }
+            let url = "${base}/api/channels/${channel_id}"
+            let req = http.ClientRequest.delete(url)
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Cannot delete channel (mod only / not last)" }) }
+        }
+        .UpdateMemberRole { guild_id, user_id, role } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/members/${user_id}/role"
+            let req = http.ClientRequest.patch(url).with_json<shared.UpdateRoleRequest>(shared.UpdateRoleRequest { role })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to change role" }) }
+        }
+        .BanMember { guild_id, user_id, banned } => {
+            if token.is_empty() || guild_id <= 0 { return false }
+            let url = "${base}/api/guilds/${guild_id}/members/${user_id}/ban"
+            let req = http.ClientRequest.post(url).with_json<shared.BanMemberRequest>(shared.BanMemberRequest { banned })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try { let _ = http.Client.execute(r)?.filter_status_ok()?; true } catch { _ => false }
+            if !ok { let _ = ev_tx.try_send(NetEvent.ToastError { message: "Failed to update ban status" }) }
+        }
+        .JoinVoice { channel_id } => {
+            if token.is_empty() || channel_id <= 0 { return false }
+            let url = "${base}/api/voice/join"
+            let req = http.ClientRequest.post(url).with_json<shared.VoiceJoinRequest>(shared.VoiceJoinRequest {
+                channel_id,
+                muted: voice_muted,
+                deafened: voice_deafened,
+            })
+            let .Some(r) = with_bearer_opt(move req, token) else { return false }
+            let ok = try {
+                let _ = http.Client.execute(r)?.filter_status_ok()?
+                true
+            } catch { _ => false }
+            if ok {
+                let mode = VeinAudioSys.start()
+                VeinAudioSys.set_mute(if voice_muted { 1 } else { 0 })
+                VeinAudioSys.set_deafen(if voice_deafened { 1 } else { 0 })
+                voice_ch_id = channel_id
+                voice_dirty = true
+                let _ = ev_tx.try_send(NetEvent.VoiceJoined { channel_id, audio_mode: mode })
+                if mode == 0 {
+                    let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Voz conectada (sin dispositivo de audio local)" })
+                } else if mode == 1 {
+                    let _ = ev_tx.try_send(NetEvent.ToastInfo { message: "Voz conectada (solo escucha)" })
+                }
+            } else {
+                let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se pudo entrar a la sala de voz" })
+            }
+        }
+        .LeaveVoice => {
+            if voice_ch_id > 0 {
+                VeinAudioSys.stop()
+                if !token.is_empty() && !base.is_empty() {
+                    let url = "${base}/api/voice/leave"
+                    let req = http.ClientRequest.post(url)
+                    if with_bearer_opt(move req, token) is .Some(r) {
+                        let _ = try { let _ = http.Client.execute(r)?; true } catch { _ => false }
+                    }
+                }
+                voice_ch_id = 0
+                voice_dirty = false
+                let _ = ev_tx.try_send(NetEvent.VoiceLeft)
+            }
+        }
+        .SetVoiceMute { muted } => {
+            voice_muted = muted
+            VeinAudioSys.set_mute(if muted { 1 } else { 0 })
+            voice_dirty = true
+        }
+        .SetVoiceDeafen { deafened } => {
+            voice_deafened = deafened
+            VeinAudioSys.set_deafen(if deafened { 1 } else { 0 })
+            voice_dirty = true
+        }
+        .SignOut => {
+            if voice_ch_id > 0 {
+                VeinAudioSys.stop()
+                voice_ch_id = 0
+                let _ = ev_tx.try_send(NetEvent.VoiceLeft)
+            }
+            if !token.is_empty() && !base.is_empty() {
+                let url = "${base}/api/logout"
+                let req = http.ClientRequest.post(url)
+                if with_bearer_opt(move req, token) is .Some(r) {
+                    let _ = try { let _ = http.Client.execute(r)?; true } catch { _ => false }
+                }
+            }
+            clear_session(sess_path)
+            base = ""
+            token = ""
+            want_ws = false
+            let _ = ev_tx.try_send(NetEvent.WsStatus { connected: false })
+        }
+        .Shutdown => {
+            if mic_test_active {
+                VeinAudioSys.stop_test()
+                mic_test_active = false
+            }
+            if voice_ch_id > 0 {
+                VeinAudioSys.stop()
+                voice_ch_id = 0
+            }
+            return true
+        }
+    }
+    false
+}
+
+priv fn read_u32_le(b: [u8], off: u64) -> u32 {
+    b[off].to_u32() | (b[off + 1].to_u32() << 8) | (b[off + 2].to_u32() << 16) | (b[off + 3].to_u32() << 24)
+}
+
+priv fn read_u64_le(b: [u8], off: u64) -> u64 {
+    read_u32_le(b, off).to_u64() | (read_u32_le(b, off + 4).to_u64() << 32)
+}
+
+pub fn run_net_worker(
+    cmd_rx: std.sync.Channel<NetCmd>,
+    ev_tx: std.sync.Sink<NetEvent>,
+) needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, http.HostLookup, VeinAudioSys } {
+    provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
+        let sess_path = "vein-session.json"
+        let prefs_path = "vein-prefs.json"
+        let dl_dir = "downloads"
+        let base = ""
+        let token = ""
+        let want_ws = false
+        let voice_ch_id: i64 = 0
+        let voice_muted = false
+        let voice_deafened = false
+        let voice_dirty = false
+        let mic_test_active = false
+        let vad_thresh: i32 = 5
+        let local_speaking = false
+        let last_speak_ns: u64 = 0
+        let last_lvl_ns: u64 = 0
+        let mic_buf = std.bytes.Bytes.with_capacity(640)
+        for _ in 0..640 { mic_buf.push_byte(0u8) }
+        let ws_opt: Option<http.WsConn> = .None
+        let next_retry_ns: u64 = 0
+        let stop = false
+
+        while !stop {
+            let did_work = false
+            loop {
+                let recv_res = cmd_rx.try_recv()
+                match move recv_res {
+                    .Ok(cmd) => {
+                        let prev_tok = token.clone()
+                        stop = handle_net_cmd(cmd.clone(), mut sess_path, mut prefs_path, mut dl_dir, mut base, mut token, mut want_ws, mut voice_ch_id, mut voice_muted, mut voice_deafened, mut voice_dirty, mut mic_test_active, mut vad_thresh, ev_tx)
+                        if prev_tok != token || !want_ws {
+                            let old_ws = std.mem.replace(mut ws_opt, .None)
+                            match move old_ws {
+                                .Some(old_c) => {
+                                    old_c.abort()
+                                    let _ = ev_tx.try_send(NetEvent.WsStatus { connected: false })
+                                }
+                                .None => ()
+                            }
+                            next_retry_ns = 0
+                        }
+                        did_work = true
+                        if stop { break }
+                    }
+                    .Err(.Empty) => break
+                    .Err(.Closed) => { stop = true; break }
+                }
+            }
+            if stop { break }
+
+            if mic_test_active || voice_ch_id > 0 {
+                let now_lvl = std.sys.Clock.now()
+                if now_lvl >= last_lvl_ns + 75_000_000 {
+                    last_lvl_ns = now_lvl
+                    let lvl_now = VeinAudioSys.speaking_level()
+                    let _ = ev_tx.try_send(NetEvent.AudioLevel { level: lvl_now })
+                }
+            }
+
+            // Maintain live WebSocket connection when authenticated.
+            if want_ws && !token.is_empty() && !base.is_empty() {
+                if ws_opt is .None {
+                    let now = std.sys.Clock.now()
+                    if now >= next_retry_ns {
+                        let ws_url = to_ws_url(base, token)
+                        let cfg = http.WsDialConfig {
+                            allow_insecure: true,
+                            allow_private_ips: true,
+                            connect_timeout_ms: 4000,
+                        }
+                        match (try { http.WsConn.connect(ws_url, [], .None, cfg)? }) {
+                            .Ok(conn) => {
+                                let prev = std.mem.replace(mut ws_opt, .Some(move conn))
+                                match move prev {
+                                    .Some(o) => o.abort()
+                                    .None => ()
+                                }
+                                let _ = ev_tx.try_send(NetEvent.WsStatus { connected: true })
+                                did_work = true
+                            }
+                            .Err(_) => {
+                                next_retry_ns = now + 2_000_000_000
+                            }
+                        }
+                    }
+                }
+
+                let cur_ws: Option<http.WsConn> = std.mem.replace(mut ws_opt, .None)
+                match move cur_ws {
+                    .Some(conn) => {
+                        let keep_ws = true
+                        if voice_ch_id > 0 {
+                            let now_v = std.sys.Clock.now()
+                            if now_v >= last_speak_ns + 120_000_000 {
+                                last_speak_ns = now_v
+                                let lvl = VeinAudioSys.speaking_level()
+                                let now_sp = !voice_muted && lvl >= vad_thresh
+                                if now_sp != local_speaking {
+                                    local_speaking = now_sp
+                                    voice_dirty = true
+                                    let _ = ev_tx.try_send(NetEvent.LocalSpeaking { speaking: now_sp })
+                                }
+                            }
+                            if voice_dirty {
+                                voice_dirty = false
+                                let ctrl = std.json.encode<shared.VoiceWsControl>(shared.VoiceWsControl {
+                                    op: "voice_state",
+                                    muted: voice_muted,
+                                    deafened: voice_deafened,
+                                    speaking: if voice_muted { false } else { local_speaking },
+                                })
+                                let _ = try { conn.send_text(ctrl, now_v + 25_000_000)?; true } catch { _ => false }
+                            }
+                            for _ in 0..4 {
+                                let got = VeinAudioSys.poll_mic(mut mic_buf.slice_mut(0, 640), 640)
+                                if got < 640 { break }
+                                let pkt = std.bytes.Bytes.with_capacity(644)
+                                pkt.push_u32_le(voice_ch_id.to_u64().to_u32())
+                                pkt.push_bytes(mic_buf.view_of())
+                                let _ = try { conn.send_binary(pkt.view_of(), now_v + 25_000_000)?; true } catch { _ => false }
+                                did_work = true
+                            }
+                        }
+
+                        let deadline = std.sys.Clock.now() + 12_000_000
+                        match (try { conn.next_event(deadline)? }) {
+                            .Ok(.Some(.Message(.Text(json_txt)))) => {
+                                if (try { std.json.decode<shared.ServerEvent>(json_txt)? }) is .Ok(sev) {
+                                    let _ = ev_tx.try_send(NetEvent.ServerEvent { event: sev })
+                                }
+                                did_work = true
+                            }
+                            .Ok(.Some(.Message(.Binary(bin)))) => {
+                                let bv = bin.view_of()
+                                if voice_ch_id > 0 && !voice_deafened && bv.len() > 12 {
+                                    let peer_id = read_u64_le(bv, 0).to_i64()
+                                    let ch_id = read_u32_le(bv, 8).to_u64().to_i64()
+                                    if ch_id == voice_ch_id {
+                                        let pcm = bv[12..bv.len()]
+                                        let _ = VeinAudioSys.push_remote(peer_id, pcm, pcm.len().to_i32())
+                                    }
+                                }
+                                did_work = true
+                            }
+                            .Ok(.Some(.Closed(_))) => {
+                                keep_ws = false
+                                let _ = ev_tx.try_send(NetEvent.WsStatus { connected: false })
+                                next_retry_ns = std.sys.Clock.now() + 1_500_000_000
+                            }
+                            .Ok(.Some(_)) => did_work = true
+                            .Ok(.None) => ()
+                            .Err(http.WsConnError.Transport(http.FetchError.Timeout {})) => ()
+                            .Err(_) => {
+                                keep_ws = false
+                                let _ = ev_tx.try_send(NetEvent.WsStatus { connected: false })
+                                next_retry_ns = std.sys.Clock.now() + 1_500_000_000
+                            }
+                        }
+                        if keep_ws {
+                            let prev2 = std.mem.replace(mut ws_opt, .Some(move conn))
+                            match move prev2 {
+                                .Some(o) => o.abort()
+                                .None => ()
+                            }
+                        } else {
+                            conn.abort()
+                        }
+                    }
+                    .None => ()
+                }
+            }
+
+            if !did_work {
+                std.sys.Clock.sleep(std.time.millis(12))
+            }
+        }
+
+        if mic_test_active {
+            VeinAudioSys.stop_test()
+        }
+        if voice_ch_id > 0 {
+            VeinAudioSys.stop()
+        }
+        match move ws_opt {
+            .Some(c) => c.abort()
+            .None => ()
+        }
+    }
+}

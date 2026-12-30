@@ -1,0 +1,147 @@
+namespace client
+
+priv layer LocalHostLookup: http.HostLookup {
+    fn resolve(host: str) -> Vec<str> fails { http.FetchError } {
+        let h = host.trim()
+        if h == "localhost" { return ["127.0.0.1"] }
+        [h.clone()]
+    }
+}
+
+priv fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { _ => false }
+}
+
+priv fn resolve_resource_root() -> str needs { std.sys.Fs, std.os.Libc } {
+    let flavor = std.path.host_flavor()
+    if path_exists("fonts") && path_exists("assets") {
+        return "."
+    }
+    let exe = try { std.os.self_path()? } catch { _ => "" }
+    if !exe.is_empty() {
+        let dir = try { std.path.parent_in(flavor, exe)? } catch { _ => "" }
+        if !dir.is_empty() && path_exists(std.path.join_in(flavor, dir, "fonts")) {
+            return dir
+        }
+    }
+    "."
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks, LocalHostLookup, std.os.Libc, VeinAudioSys, VeinImgFxSys } {
+        let cmd_ch = std.sync.Channel.new<NetCmd>(128)
+        let ev_ch = std.sync.Channel.new<NetEvent>(512)
+        let cmd_tx = cmd_ch.sink()
+        let ev_tx = ev_ch.sink()
+
+        let state = AppState {}
+        state.prefs = load_prefs()
+        let _ = cmd_tx.try_send(NetCmd.SetSessionPath { path: session_file_path() })
+        let _ = cmd_tx.try_send(NetCmd.SetPrefsPath { path: prefs_file_path() })
+        let _ = cmd_tx.try_send(NetCmd.SetDownloadsDir { dir: downloads_dir_path() })
+        let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+            in_dev: state.prefs.audio_in_dev,
+            out_dev: state.prefs.audio_out_dev,
+            in_gain: state.prefs.audio_in_gain,
+            out_vol: state.prefs.audio_out_vol,
+            vad_thresh: state.prefs.audio_vad_thresh,
+        })
+        let _ = cmd_tx.try_send(NetCmd.RefreshAudioDevices)
+        if load_session() is .Some(sess) {
+            state.server_url = sess.server_url.clone()
+            state.join_username = sess.username.clone()
+            state.join_busy = true
+            let _ = cmd_tx.try_send(NetCmd.ConnectExisting { session: sess })
+        }
+
+        scope {
+            let worker = fork {
+                run_net_worker(cmd_ch, ev_tx)
+            }
+
+            provide { ui.WindowHost } {
+                let win = ui.Window.open(1280.0, 820.0, "Vein", .Dark, .Standard)
+                if win.is_open() {
+                    let flavor = std.path.host_flavor()
+                    let res_root = resolve_resource_root()
+                    let fonts_dir = std.path.join_in(flavor, res_root, "fonts")
+                    let assets_dir = std.path.join_in(flavor, res_root, "assets")
+                    let bg_dir = std.path.join_in(flavor, assets_dir, "backgrounds")
+                    state.assets_dir = assets_dir.clone()
+                    state.fonts_loaded = load_vein_fonts(mut win, fonts_dir)
+                    state.img_mark = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-mark.png"))
+                    state.img_glow = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-backdrop.png"))
+                    state.img_banner = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-guild-banner.png"))
+                    state.asset_pack = load_vein_asset_pack(mut win, std.path.join_in(flavor, assets_dir, "pack"))
+                    state.bg_thumbs = load_bg_thumbnails(mut win, bg_dir)
+                    state.bg_source_dirty = true
+                    state.bg_filter_dirty = true
+                    let scene = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+                    state.polling_started = true
+                    scene.later.push(ui.engine.Later<Msg> { due_ns: 0u64, msg: .PollNet })
+                    let host_id = win.host_handle()
+                    rebuild_filtered_backdrop(host_id, mut state)
+                    win.run_with(
+                        mut scene,
+                        mut state,
+                        8,
+                        draw,
+                        |mut s, move msg, move cmds| {
+                            handle_msg(mut s, move msg, mut cmds, cmd_tx, ev_ch)
+                            if s.bg_source_dirty || s.bg_filter_dirty {
+                                rebuild_filtered_backdrop(host_id, mut s)
+                            }
+                            if s.pending_gpu_uploads.len() > 0 {
+                                let uploads = std.mem.replace(mut s.pending_gpu_uploads, [])
+                                uploads.drain_with { move img =>
+                                    let raw = ui.WindowHost.image(host_id, 0u64, img.pixels.view_of(), img.w, img.h).to_u32()
+                                    if raw != 0u32 {
+                                        s.loaded_images.insert(img.upload_id, LoadedGpuImage {
+                                            id: ui.ImageId { raw },
+                                            w: img.w.to_f32(),
+                                            h: img.h.to_f32(),
+                                        })
+                                    }
+                                }
+                            }
+                            if s.pending_copy is .Some(txt) {
+                                let _ = ui.engine.host_clipboard_write(host_id, txt)
+                                s.pending_copy = .None
+                            }
+                            move cmds
+                        },
+                    )
+                    let dyn_keys: Vec<str> = state.loaded_images.keys()
+                    for k in dyn_keys {
+                        if state.loaded_images.lookup(k) is .Some(li) {
+                            win.release_image(li.id)
+                        }
+                    }
+                    let th_keys: Vec<str> = state.bg_thumbs.keys()
+                    for k in th_keys {
+                        if state.bg_thumbs.lookup(k) is .Some(ti) {
+                            win.release_image(ti)
+                        }
+                    }
+                    if !state.bg_filtered_tex.is_none() {
+                        win.release_image(state.bg_filtered_tex)
+                    }
+                    win.release_image(state.img_mark)
+                    win.release_image(state.img_glow)
+                    win.release_image(state.img_banner)
+                    release_vein_asset_pack(mut win, state.asset_pack)
+                }
+            }
+
+            let _ = cmd_tx.try_send(NetCmd.Shutdown)
+            cmd_tx.close()
+            worker.join_ok()
+        }
+
+        cmd_tx.release()
+        ev_tx.release()
+        cmd_ch.close_drain { move _ => () }
+        ev_ch.close_drain { move _ => () }
+        0u8
+    }
+}

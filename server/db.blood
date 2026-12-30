@@ -1,0 +1,1644 @@
+namespace server
+
+@derive(sql.Row)
+struct IdRow {
+    id: i64,
+}
+
+@derive(sql.Row)
+struct CountRow {
+    cnt: i64,
+}
+
+@derive(sql.Row)
+struct UserFullRow {
+    id: i64,
+    username: str,
+    role: str,
+    banned: i64,
+    display_name: str,
+    pronouns: str,
+    presence_status: str,
+    bio: str,
+    status_text: str,
+    accent_hex: str,
+    avatar_id: str,
+    banner_id: str,
+    banner_hex: str,
+    avatar_frame: str,
+    badges: str,
+}
+
+@derive(sql.Row)
+struct AccountMetaRow {
+    id: i64,
+    username: str,
+    display_name: str,
+    role: str,
+    created_at_ms: i64,
+}
+
+@derive(sql.Row)
+struct UserAuthRow {
+    id: i64,
+    username: str,
+    password_hash: str,
+    role: str,
+    banned: i64,
+}
+
+@derive(sql.Row)
+struct GuildRow {
+    id: i64,
+    name: str,
+    description: str,
+    icon_id: str,
+    banner_id: str,
+    banner_hex: str,
+    accent_hex: str,
+    tag: str,
+    tag_hex: str,
+    automod_words: str,
+    verification_level: str,
+}
+
+@derive(sql.Row)
+struct GuildMemberRow {
+    guild_id: i64,
+    user_id: i64,
+    role: str,
+    banned: i64,
+    custom_role_id: i64,
+}
+
+@derive(sql.Row)
+struct GuildRoleRow {
+    id: i64,
+    guild_id: i64,
+    name: str,
+    color_hex: str,
+    is_admin: i64,
+    position: i64,
+}
+
+@derive(sql.Row)
+struct GuildInviteRow {
+    code: str,
+    guild_id: i64,
+    creator_id: i64,
+    creator_name: str,
+    max_uses: i64,
+    uses: i64,
+    created_at_ms: i64,
+}
+
+@derive(sql.Row)
+struct AuditLogRow {
+    id: i64,
+    guild_id: i64,
+    actor_id: i64,
+    actor_name: str,
+    action: str,
+    target: str,
+    detail: str,
+    created_at_ms: i64,
+}
+
+@derive(sql.Row)
+struct AutomodRow {
+    automod_words: str,
+}
+
+priv fn row_to_guild(r: GuildRow) -> shared.Guild {
+    shared.Guild {
+        id: r.id,
+        name: r.name.clone(),
+        description: r.description.clone(),
+        icon_id: r.icon_id.clone(),
+        banner_id: r.banner_id.clone(),
+        banner_hex: r.banner_hex.clone(),
+        accent_hex: r.accent_hex.clone(),
+        tag: r.tag.clone(),
+        tag_hex: r.tag_hex.clone(),
+        automod_words: shared.sanitize_automod_words(r.automod_words),
+        verification_level: shared.normalize_verification_level(r.verification_level),
+    }
+}
+
+priv fn row_to_guild_role(r: GuildRoleRow) -> shared.GuildRole {
+    shared.GuildRole {
+        id: r.id,
+        guild_id: r.guild_id,
+        name: r.name.clone(),
+        color_hex: r.color_hex.clone(),
+        is_admin: r.is_admin != 0,
+        position: r.position,
+    }
+}
+
+@derive(sql.Row)
+struct UserIdRow {
+    user_id: i64,
+}
+
+@derive(sql.Row)
+struct GuildIdRow {
+    guild_id: i64,
+}
+
+@derive(sql.Row)
+struct ChannelFullRow {
+    id: i64,
+    guild_id: i64,
+    name: str,
+    topic: str,
+    kind: str,
+    dm_user_a: i64,
+    dm_user_b: i64,
+}
+
+@derive(sql.Row)
+struct MsgRow {
+    id: i64,
+    channel_id: i64,
+    author_id: i64,
+    author_name: str,
+    body: str,
+    created_at_ms: i64,
+    edited: i64,
+    reply_to_id: i64,
+    pinned: i64,
+    client_msg_id: str,
+}
+
+@derive(sql.Row)
+struct ReplyPreviewRow {
+    author_name: str,
+    body: str,
+}
+
+@derive(sql.Row)
+struct ReactionAggRow {
+    emoji: str,
+    cnt: i64,
+    mine: i64,
+}
+
+@derive(sql.Row)
+struct ChannelIdRow {
+    channel_id: i64,
+}
+
+@derive(sql.Row)
+struct AuthorRow {
+    author_id: i64,
+}
+
+@derive(sql.Row)
+struct ReadMarkRow {
+    last_read_msg_id: i64,
+}
+
+@derive(sql.Row)
+struct UploadRow {
+    id: str,
+    sha256: str,
+    filename: str,
+    content_type: str,
+    size_bytes: i64,
+    is_image: i64,
+}
+
+@derive(sql.Row)
+struct AttachmentRow {
+    id: str,
+    filename: str,
+    content_type: str,
+    size_bytes: i64,
+    is_image: i64,
+}
+
+pub struct UploadRecord {
+    pub attachment: shared.Attachment,
+    pub sha256: str,
+}
+
+@derive(sql.Row)
+struct SearchHitRow {
+    id: i64,
+    channel_id: i64,
+    guild_id: i64,
+    channel_name: str,
+    kind: str,
+    dm_user_a: i64,
+    dm_user_b: i64,
+    author_id: i64,
+    author_name: str,
+    body: str,
+    created_at_ms: i64,
+    edited: i64,
+    reply_to_id: i64,
+    pinned: i64,
+    client_msg_id: str,
+}
+
+pub fn now_ms() -> i64 needs { std.sys.Clock } {
+    std.sys.Clock.wall().ns / 1_000_000
+}
+
+priv fn try_alter(stmt: str) needs { sql.Db } {
+    let _ = try { sql.exec_script(stmt)? } catch { _ => () }
+}
+
+priv fn row_to_user_info(row: UserFullRow, online: bool) -> shared.UserInfo {
+    shared.UserInfo {
+        id: row.id,
+        username: row.username.clone(),
+        online,
+        role: row.role.clone(),
+        banned: row.banned != 0,
+        display_name: row.display_name.clone(),
+        pronouns: row.pronouns.clone(),
+        presence_status: shared.normalize_presence(row.presence_status),
+        bio: row.bio.clone(),
+        status_text: row.status_text.clone(),
+        accent_hex: row.accent_hex.clone(),
+        avatar_id: row.avatar_id.clone(),
+        banner_id: row.banner_id.clone(),
+        banner_hex: row.banner_hex.clone(),
+        avatar_frame: shared.normalize_avatar_frame(row.avatar_frame),
+        badges: shared.sanitize_badges(row.badges),
+    }
+}
+
+priv fn preview_snippet(body: str) -> str {
+    let flat = body.replace("\n", " ").trim().clone()
+    if flat.len() <= 90 { return flat }
+    // Walk back off UTF-8 continuation bytes so we never slice mid-codepoint.
+    let end: u64 = 87
+    while end > 0 && (flat.byte(end) & 0xC0u8) == 0x80u8 {
+        end -= 1
+    }
+    let out = flat[0..end].clone()
+    out.push("...")
+    out
+}
+
+pub fn init_schema() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("""
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'member',
+    banned INTEGER NOT NULL DEFAULT 0,
+    bio TEXT NOT NULL DEFAULT '',
+    status_text TEXT NOT NULL DEFAULT '',
+    accent_hex TEXT NOT NULL DEFAULT '',
+    avatar_id TEXT NOT NULL DEFAULT '',
+    display_name TEXT NOT NULL DEFAULT '',
+    pronouns TEXT NOT NULL DEFAULT '',
+    presence_status TEXT NOT NULL DEFAULT 'online',
+    banner_id TEXT NOT NULL DEFAULT '',
+    banner_hex TEXT NOT NULL DEFAULT '',
+    avatar_frame TEXT NOT NULL DEFAULT '',
+    badges TEXT NOT NULL DEFAULT '',
+    created_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    created_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS guilds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    icon_id TEXT NOT NULL DEFAULT '',
+    banner_id TEXT NOT NULL DEFAULT '',
+    banner_hex TEXT NOT NULL DEFAULT '',
+    accent_hex TEXT NOT NULL DEFAULT '',
+    tag TEXT NOT NULL DEFAULT '',
+    tag_hex TEXT NOT NULL DEFAULT '',
+    automod_words TEXT NOT NULL DEFAULT '',
+    verification_level TEXT NOT NULL DEFAULT 'low'
+);
+CREATE TABLE IF NOT EXISTS guild_members (
+    guild_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    role TEXT NOT NULL DEFAULT 'member',
+    banned INTEGER NOT NULL DEFAULT 0,
+    custom_role_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (guild_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS guild_roles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    color_hex TEXT NOT NULL DEFAULT '#E8B4A0',
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS guild_invites (
+    code TEXT PRIMARY KEY,
+    guild_id INTEGER NOT NULL,
+    creator_id INTEGER NOT NULL,
+    max_uses INTEGER NOT NULL DEFAULT 0,
+    uses INTEGER NOT NULL DEFAULT 0,
+    created_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    actor_id INTEGER NOT NULL,
+    actor_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS channels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    topic TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL DEFAULT 'text',
+    dm_user_a INTEGER NOT NULL DEFAULT 0,
+    dm_user_b INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_at_ms INTEGER NOT NULL,
+    edited INTEGER NOT NULL DEFAULT 0,
+    reply_to_id INTEGER NOT NULL DEFAULT 0,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    client_msg_id TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reactions (
+    message_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    emoji TEXT NOT NULL,
+    PRIMARY KEY (message_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS channel_reads (
+    user_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    last_read_msg_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, channel_id)
+);
+CREATE TABLE IF NOT EXISTS uploads (
+    id TEXT PRIMARY KEY,
+    sha256 TEXT NOT NULL,
+    uploader_id INTEGER NOT NULL,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    is_image INTEGER NOT NULL DEFAULT 0,
+    created_at_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_attachments (
+    message_id INTEGER NOT NULL,
+    upload_id TEXT NOT NULL,
+    PRIMARY KEY (message_id, upload_id)
+);
+""")?
+    // Safe idempotent migrations for pre-existing databases.
+    try_alter("ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member';")
+    try_alter("ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0;")
+    try_alter("ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN status_text TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN accent_hex TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN avatar_id TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN pronouns TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN presence_status TEXT NOT NULL DEFAULT 'online';")
+    try_alter("ALTER TABLE users ADD COLUMN banner_id TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN banner_hex TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN avatar_frame TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE users ADD COLUMN badges TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN description TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN icon_id TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN banner_id TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN banner_hex TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN accent_hex TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN tag TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN tag_hex TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN automod_words TEXT NOT NULL DEFAULT '';")
+    try_alter("ALTER TABLE guilds ADD COLUMN verification_level TEXT NOT NULL DEFAULT 'low';")
+    try_alter("ALTER TABLE guild_members ADD COLUMN custom_role_id INTEGER NOT NULL DEFAULT 0;")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_guild_roles_guild ON guild_roles(guild_id);")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_guild_invites_guild ON guild_invites(guild_id);")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_audit_logs_guild_id ON audit_logs(guild_id, id DESC);")
+    try_alter("ALTER TABLE channels ADD COLUMN kind TEXT NOT NULL DEFAULT 'text';")
+    try_alter("ALTER TABLE channels ADD COLUMN dm_user_a INTEGER NOT NULL DEFAULT 0;")
+    try_alter("ALTER TABLE channels ADD COLUMN dm_user_b INTEGER NOT NULL DEFAULT 0;")
+    try_alter("ALTER TABLE messages ADD COLUMN reply_to_id INTEGER NOT NULL DEFAULT 0;")
+    try_alter("ALTER TABLE messages ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;")
+    try_alter("ALTER TABLE messages ADD COLUMN client_msg_id TEXT NOT NULL DEFAULT '';")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_messages_channel_id_id ON messages(channel_id, id);")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_uploads_sha256 ON uploads(sha256);")
+    try_alter("CREATE INDEX IF NOT EXISTS idx_guild_members_user ON guild_members(user_id);")
+    try_alter("CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_idempotency ON messages(channel_id, author_id, client_msg_id) WHERE client_msg_id != '';")
+    try_alter("INSERT OR IGNORE INTO guild_members(guild_id, user_id, role, banned) SELECT g.id, u.id, u.role, u.banned FROM guilds g CROSS JOIN users u WHERE u.password_hash != '';")
+}
+
+pub fn seed_if_empty(ts_ms: i64) needs { sql.Db } fails { sql.Error } {
+    let guilds_n = sql"SELECT count(*) AS cnt FROM guilds".query_one<CountRow>()?.cnt
+    if guilds_n > 0 { return }
+
+    let g = sql"INSERT INTO guilds(name) VALUES('Vein HQ') RETURNING id".returning_one<IdRow>()?
+    let ch_gen = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'general', 'Main lounge — press Ctrl+K to jump anywhere', 'text') RETURNING id".returning_one<IdRow>()?
+    let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'design', 'Editorial dark UI, glass rims & spring motion', 'text')".exec()?
+    let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'random', 'Experiments, snippets & late-night builds', 'text')".exec()?
+    let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'sala-abierta', 'Sala de voz abierta', 'voice')".exec()?
+
+    let bot = sql"INSERT INTO users(username, password_hash, role, banned, created_at_ms) VALUES('vein', '', 'member', 0, $ts_ms) RETURNING id".returning_one<IdRow>()?
+    let welcome = """
+Welcome to **Vein** — a *fast*, native GPU chat built 100% in Blood.
+
+> Tip: press `Ctrl+K` to jump channels or `Ctrl+F` to search messages.
+
+```blood
+pub fn greet(name: str) -> str {
+    "hello, $$name"
+}
+```
+"""
+    let _ = sql"INSERT INTO messages(channel_id, author_id, body, created_at_ms, edited, reply_to_id, pinned) VALUES(${ch_gen.id}, ${bot.id}, $welcome, $ts_ms, 0, 0, 1)".exec()?
+}
+
+pub enum RegisterResult {
+    Ok(shared.AuthResponse),
+    UsernameTaken,
+}
+
+pub fn register_user(username: str, password_hash: str, token: str, ts_ms: i64) -> RegisterResult needs { sql.Db } fails { sql.Error } {
+    let existing = sql"SELECT count(*) AS cnt FROM users WHERE LOWER(username) = LOWER($username)".query_one<CountRow>()?.cnt
+    if existing > 0 { return .UsernameTaken }
+    let human_count = sql"SELECT count(*) AS cnt FROM users WHERE password_hash != ''".query_one<CountRow>()?.cnt
+    let role = if human_count == 0 { "owner" } else { "member" }
+    let uid = sql"INSERT INTO users(username, password_hash, role, banned, created_at_ms) VALUES($username, $password_hash, $role, 0, $ts_ms) RETURNING id".returning_one<IdRow>()?.id
+    let _ = sql"INSERT OR IGNORE INTO guild_members(guild_id, user_id, role, banned) SELECT id, $uid, $role, 0 FROM guilds".exec()?
+    let _ = sql"INSERT INTO sessions(token, user_id, created_at_ms) VALUES($token, $uid, $ts_ms)".exec()?
+    .Ok(shared.AuthResponse { token: token.clone(), user_id: uid, username: username.clone(), role })
+}
+
+pub enum LoginResult {
+    Ok(shared.AuthResponse),
+    InvalidCredentials,
+    Banned,
+}
+
+pub fn login_user(username: str, password: str, token: str, ts_ms: i64) -> LoginResult needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, username, password_hash, role, banned FROM users WHERE LOWER(username) = LOWER($username)".query_opt<UserAuthRow>()?
+    let .Some(u) = row else { return .InvalidCredentials }
+    if u.password_hash.is_empty() || !verify_password(password, u.password_hash) {
+        return .InvalidCredentials
+    }
+    if u.banned != 0 { return .Banned }
+    let _ = sql"INSERT INTO sessions(token, user_id, created_at_ms) VALUES($token, ${u.id}, $ts_ms)".exec()?
+    .Ok(shared.AuthResponse { token: token.clone(), user_id: u.id, username: u.username.clone(), role: u.role.clone() })
+}
+
+pub fn revoke_session(token: str) needs { sql.Db } fails { sql.Error } {
+    if token.is_empty() { return }
+    let _ = sql"DELETE FROM sessions WHERE token = $token".exec()?
+}
+
+pub fn revoke_user_sessions(user_id: i64) needs { sql.Db } fails { sql.Error } {
+    let _ = sql"DELETE FROM sessions WHERE user_id = $user_id".exec()?
+}
+
+pub fn auth_user(token: str) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    if token.is_empty() { return .None }
+    let row = sql"""
+SELECT u.id, u.username, u.role, u.banned, u.display_name, u.pronouns, u.presence_status,
+       u.bio, u.status_text, u.accent_hex, u.avatar_id, u.banner_id, u.banner_hex, u.avatar_frame, u.badges
+FROM sessions s
+JOIN users u ON u.id = s.user_id
+WHERE s.token = $token
+""".query_opt<UserFullRow>()?
+    match row {
+        .Some(u) => .Some(row_to_user_info(u, true))
+        .None => .None
+    }
+}
+
+pub fn load_user_by_id(user_id: i64, online: bool) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let row = sql"""
+SELECT id, username, role, banned, display_name, pronouns, presence_status,
+       bio, status_text, accent_hex, avatar_id, banner_id, banner_hex, avatar_frame, badges
+FROM users
+WHERE id = $user_id
+""".query_opt<UserFullRow>()?
+    match row {
+        .Some(u) => .Some(row_to_user_info(u, online))
+        .None => .None
+    }
+}
+
+pub fn set_user_role(target_id: i64, new_role: str, online: bool) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let existing = load_user_by_id(target_id, online)?
+    let .Some(_) = existing else { return .None }
+    let _ = sql"UPDATE users SET role = $new_role WHERE id = $target_id".exec()?
+    let _ = sql"UPDATE guild_members SET role = $new_role WHERE user_id = $target_id".exec()?
+    load_user_by_id(target_id, online)?
+}
+
+pub fn set_user_banned(target_id: i64, banned: bool, online: bool) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let existing = load_user_by_id(target_id, online)?
+    let .Some(_) = existing else { return .None }
+    let flag: i64 = if banned { 1 } else { 0 }
+    let _ = sql"UPDATE users SET banned = $flag WHERE id = $target_id".exec()?
+    let _ = sql"UPDATE guild_members SET banned = $flag WHERE user_id = $target_id".exec()?
+    if banned {
+        revoke_user_sessions(target_id)?
+    }
+    load_user_by_id(target_id, if banned { false } else { online })?
+}
+
+pub fn user_guild_membership(guild_id: i64, user_id: i64) -> Option<shared.GuildMember> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT guild_id, user_id, role, banned, custom_role_id FROM guild_members WHERE guild_id = $guild_id AND user_id = $user_id".query_opt<GuildMemberRow>()?
+    match row {
+        .Some(r) => .Some(shared.GuildMember {
+            guild_id: r.guild_id,
+            user_id: r.user_id,
+            role: r.role.clone(),
+            banned: r.banned != 0,
+            custom_role_id: r.custom_role_id,
+        })
+        .None => .None
+    }
+}
+
+pub fn is_guild_mod(guild_id: i64, user_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    match user_guild_membership(guild_id, user_id)? {
+        .Some(gm) => !gm.banned && (gm.role == "owner" || gm.role == "admin")
+        .None => false
+    }
+}
+
+pub fn is_guild_owner(guild_id: i64, user_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    match user_guild_membership(guild_id, user_id)? {
+        .Some(gm) => !gm.banned && gm.role == "owner"
+        .None => false
+    }
+}
+
+pub fn list_allowed_guild_user_ids(guild_id: i64) -> Vec<i64> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"SELECT user_id FROM guild_members WHERE guild_id = $guild_id AND banned = 0".query_as<UserIdRow>()?
+    let out: Vec<i64> = []
+    for r in rows { out.push(r.user_id) }
+    out
+}
+
+pub fn set_guild_member_role(guild_id: i64, target_id: i64, new_role: str) -> Option<shared.GuildMember> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    let .Some(_) = load_user_by_id(target_id, false)? else { return .None }
+    let _ = sql"""
+INSERT INTO guild_members(guild_id, user_id, role, banned)
+VALUES($guild_id, $target_id, $new_role, 0)
+ON CONFLICT(guild_id, user_id) DO UPDATE SET role = excluded.role
+""".exec()?
+    user_guild_membership(guild_id, target_id)?
+}
+
+pub fn set_guild_member_banned(guild_id: i64, target_id: i64, banned: bool) -> Option<shared.GuildMember> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    let .Some(_) = load_user_by_id(target_id, false)? else { return .None }
+    let flag: i64 = if banned { 1 } else { 0 }
+    let _ = sql"""
+INSERT INTO guild_members(guild_id, user_id, role, banned)
+VALUES($guild_id, $target_id, 'member', $flag)
+ON CONFLICT(guild_id, user_id) DO UPDATE SET banned = excluded.banned
+""".exec()?
+    user_guild_membership(guild_id, target_id)?
+}
+
+pub fn can_access_upload(upload_id: str, viewer_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    let own = sql"SELECT count(*) AS cnt FROM uploads WHERE id = $upload_id AND uploader_id = $viewer_id".query_one<CountRow>()?.cnt
+    if own > 0 { return true }
+    let is_av = sql"SELECT count(*) AS cnt FROM users WHERE avatar_id = $upload_id OR banner_id = $upload_id".query_one<CountRow>()?.cnt
+    if is_av > 0 { return true }
+    let is_ga = sql"SELECT count(*) AS cnt FROM guilds WHERE icon_id = $upload_id OR banner_id = $upload_id".query_one<CountRow>()?.cnt
+    if is_ga > 0 { return true }
+    let attached = sql"SELECT count(*) AS cnt FROM message_attachments WHERE upload_id = $upload_id".query_one<CountRow>()?.cnt
+    if attached == 0 { return true }
+    let visible = sql"""
+SELECT count(*) AS cnt
+FROM message_attachments ma
+JOIN messages m ON m.id = ma.message_id
+JOIN channels c ON c.id = m.channel_id
+WHERE ma.upload_id = $upload_id
+  AND (
+    (c.kind = 'dm' AND (c.dm_user_a = $viewer_id OR c.dm_user_b = $viewer_id))
+    OR (c.kind != 'dm' AND EXISTS (
+      SELECT 1 FROM guild_members gm
+      WHERE gm.guild_id = c.guild_id AND gm.user_id = $viewer_id AND gm.banned = 0
+    ))
+  )
+""".query_one<CountRow>()?.cnt
+    visible > 0
+}
+
+pub fn update_user_profile(
+    user_id: i64,
+    display_name: str,
+    pronouns: str,
+    presence_status: str,
+    bio: str,
+    status_text: str,
+    accent_hex: str,
+    avatar_id: str,
+    banner_id: str,
+    banner_hex: str,
+    avatar_frame: str,
+    badges: str,
+    online: bool,
+) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let existing = load_user_by_id(user_id, online)?
+    let .Some(_) = existing else { return .None }
+    let norm_pres = shared.normalize_presence(presence_status)
+    let norm_frame = shared.normalize_avatar_frame(avatar_frame)
+    let clean_badges = shared.sanitize_badges(badges)
+    let _ = sql"""
+UPDATE users
+SET display_name = $display_name,
+    pronouns = $pronouns,
+    presence_status = $norm_pres,
+    bio = $bio,
+    status_text = $status_text,
+    accent_hex = $accent_hex,
+    avatar_id = $avatar_id,
+    banner_id = $banner_id,
+    banner_hex = $banner_hex,
+    avatar_frame = $norm_frame,
+    badges = $clean_badges
+WHERE id = $user_id
+""".exec()?
+    load_user_by_id(user_id, online)?
+}
+
+pub fn update_quick_status(
+    user_id: i64,
+    presence_status: str,
+    status_text: str,
+    update_text: bool,
+    online: bool,
+) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let existing = load_user_by_id(user_id, online)?
+    let .Some(_) = existing else { return .None }
+    if !presence_status.trim().is_empty() {
+        let norm_pres = shared.normalize_presence(presence_status)
+        let _ = sql"UPDATE users SET presence_status = $norm_pres WHERE id = $user_id".exec()?
+    }
+    if update_text {
+        let _ = sql"UPDATE users SET status_text = $status_text WHERE id = $user_id".exec()?
+    }
+    load_user_by_id(user_id, online)?
+}
+
+pub fn load_account_info(user_id: i64) -> Option<shared.AccountInfoResponse> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, username, display_name, role, created_at_ms FROM users WHERE id = $user_id".query_opt<AccountMetaRow>()?
+    let .Some(u) = row else { return .None }
+    let sess_cnt = sql"SELECT count(*) AS cnt FROM sessions WHERE user_id = $user_id".query_one<CountRow>()?.cnt
+    .Some(shared.AccountInfoResponse {
+        user_id: u.id,
+        username: u.username.clone(),
+        display_name: u.display_name.clone(),
+        role: u.role.clone(),
+        active_sessions: sess_cnt,
+        created_at_ms: u.created_at_ms,
+    })
+}
+
+pub enum UpdateUsernameResult {
+    Ok(shared.UserInfo),
+    WrongPassword,
+    UsernameTaken,
+    Missing,
+}
+
+pub fn update_username(user_id: i64, new_username: str, current_password: str, online: bool) -> UpdateUsernameResult needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, username, password_hash, role, banned FROM users WHERE id = $user_id".query_opt<UserAuthRow>()?
+    let .Some(u) = row else { return .Missing }
+    if u.password_hash.is_empty() || !verify_password(current_password, u.password_hash) {
+        return .WrongPassword
+    }
+    let taken = sql"SELECT count(*) AS cnt FROM users WHERE LOWER(username) = LOWER($new_username) AND id != $user_id".query_one<CountRow>()?.cnt
+    if taken > 0 { return .UsernameTaken }
+    let _ = sql"UPDATE users SET username = $new_username WHERE id = $user_id".exec()?
+    match load_user_by_id(user_id, online)? {
+        .Some(info) => .Ok(info)
+        .None => .Missing
+    }
+}
+
+pub enum ChangePasswordResult {
+    Ok(shared.RevokeSessionsResponse),
+    WrongPassword,
+    Missing,
+}
+
+pub fn revoke_other_sessions(user_id: i64, keep_token: str) -> shared.RevokeSessionsResponse needs { sql.Db } fails { sql.Error } {
+    let total_before = sql"SELECT count(*) AS cnt FROM sessions WHERE user_id = $user_id".query_one<CountRow>()?.cnt
+    let _ = sql"DELETE FROM sessions WHERE user_id = $user_id AND token != $keep_token".exec()?
+    let active = sql"SELECT count(*) AS cnt FROM sessions WHERE user_id = $user_id".query_one<CountRow>()?.cnt
+    let revoked = if total_before > active { total_before - active } else { 0 }
+    shared.RevokeSessionsResponse { revoked, active_sessions: active }
+}
+
+pub fn change_password(user_id: i64, current_password: str, new_password_hash: str, keep_token: str) -> ChangePasswordResult needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, username, password_hash, role, banned FROM users WHERE id = $user_id".query_opt<UserAuthRow>()?
+    let .Some(u) = row else { return .Missing }
+    if u.password_hash.is_empty() || !verify_password(current_password, u.password_hash) {
+        return .WrongPassword
+    }
+    let _ = sql"UPDATE users SET password_hash = $new_password_hash WHERE id = $user_id".exec()?
+    .Ok(revoke_other_sessions(user_id, keep_token)?)
+}
+
+pub fn insert_upload(
+    id: str,
+    sha256: str,
+    uploader_id: i64,
+    filename: str,
+    content_type: str,
+    size_bytes: i64,
+    is_image: bool,
+    ts_ms: i64,
+) -> shared.Attachment needs { sql.Db } fails { sql.Error } {
+    let img_flag: i64 = if is_image { 1 } else { 0 }
+    let _ = sql"""
+INSERT INTO uploads(id, sha256, uploader_id, filename, content_type, size_bytes, is_image, created_at_ms)
+VALUES($id, $sha256, $uploader_id, $filename, $content_type, $size_bytes, $img_flag, $ts_ms)
+""".exec()?
+    shared.Attachment { id: id.clone(), filename: filename.clone(), content_type: content_type.clone(), size_bytes, is_image }
+}
+
+pub fn load_upload(id: str) -> Option<UploadRecord> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, sha256, filename, content_type, size_bytes, is_image FROM uploads WHERE id = $id".query_opt<UploadRow>()?
+    match row {
+        .Some(r) => .Some(UploadRecord {
+            attachment: shared.Attachment {
+                id: r.id.clone(),
+                filename: r.filename.clone(),
+                content_type: r.content_type.clone(),
+                size_bytes: r.size_bytes,
+                is_image: r.is_image != 0,
+            },
+            sha256: r.sha256.clone(),
+        })
+        .None => .None
+    }
+}
+
+priv fn load_attachments(message_id: i64) -> Vec<shared.Attachment> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"""
+SELECT u.id, u.filename, u.content_type, u.size_bytes, u.is_image
+FROM message_attachments ma
+JOIN uploads u ON u.id = ma.upload_id
+WHERE ma.message_id = $message_id
+ORDER BY ma.rowid ASC
+""".query_as<AttachmentRow>()?
+    let out: Vec<shared.Attachment> = []
+    for r in rows {
+        out.push(shared.Attachment {
+            id: r.id.clone(),
+            filename: r.filename.clone(),
+            content_type: r.content_type.clone(),
+            size_bytes: r.size_bytes,
+            is_image: r.is_image != 0,
+        })
+    }
+    out
+}
+
+pub struct ChannelAccess {
+    pub exists: bool,
+    pub ok: bool,
+    pub is_dm: bool,
+    pub user_a: i64,
+    pub user_b: i64,
+    pub guild_id: i64,
+}
+
+pub fn check_channel_access(channel_id: i64, viewer_id: i64) -> ChannelAccess needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE id = $channel_id".query_opt<ChannelFullRow>()?
+    let .Some(c) = row else {
+        return ChannelAccess { exists: false, ok: false, is_dm: false, user_a: 0, user_b: 0, guild_id: 0 }
+    }
+    if c.kind == "dm" {
+        let allowed = viewer_id == c.dm_user_a || viewer_id == c.dm_user_b
+        return ChannelAccess { exists: true, ok: allowed, is_dm: true, user_a: c.dm_user_a, user_b: c.dm_user_b, guild_id: 0 }
+    }
+    let allowed = match user_guild_membership(c.guild_id, viewer_id)? {
+        .Some(gm) => !gm.banned
+        .None => false
+    }
+    ChannelAccess { exists: true, ok: allowed, is_dm: false, user_a: 0, user_b: 0, guild_id: c.guild_id }
+}
+
+priv fn unread_count(user_id: i64, channel_id: i64) -> i64 needs { sql.Db } fails { sql.Error } {
+    let last_read: i64 = match sql"SELECT last_read_msg_id FROM channel_reads WHERE user_id = $user_id AND channel_id = $channel_id".query_opt<ReadMarkRow>()? {
+        .Some(r) => r.last_read_msg_id
+        .None => 0
+    }
+    sql"SELECT count(*) AS cnt FROM messages WHERE channel_id = $channel_id AND id > $last_read AND author_id != $user_id".query_one<CountRow>()?.cnt
+}
+
+pub fn mark_channel_read(user_id: i64, channel_id: i64, last_msg_id: i64) needs { sql.Db } fails { sql.Error } {
+    if last_msg_id <= 0 { return }
+    let _ = sql"""
+INSERT INTO channel_reads(user_id, channel_id, last_read_msg_id)
+VALUES($user_id, $channel_id, $last_msg_id)
+ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_msg_id = MAX(channel_reads.last_read_msg_id, excluded.last_read_msg_id)
+""".exec()?
+}
+
+priv fn row_to_channel(c: ChannelFullRow, viewer_id: i64) -> shared.Channel needs { sql.Db } fails { sql.Error } {
+    let unread = unread_count(viewer_id, c.id)?
+    if c.kind == "dm" {
+        let peer_id = if c.dm_user_a == viewer_id { c.dm_user_b } else { c.dm_user_a }
+        let peer_name = match load_user_by_id(peer_id, false)? {
+            .Some(u) => u.username
+            .None => "user"
+        }
+        return shared.Channel {
+            id: c.id,
+            guild_id: 0,
+            name: peer_name.clone(),
+            topic: "Direct message",
+            kind: "dm",
+            dm_peer_id: peer_id,
+            dm_peer_name: peer_name,
+            unread,
+        }
+    }
+    let out_kind = if c.kind == "voice" { "voice" } else { "text" }
+    shared.Channel {
+        id: c.id,
+        guild_id: c.guild_id,
+        name: c.name.clone(),
+        topic: c.topic.clone(),
+        kind: out_kind,
+        unread,
+    }
+}
+
+pub fn open_or_create_dm(me_id: i64, peer_id: i64) -> Option<(shared.Channel, shared.Channel, bool)> needs { sql.Db } fails { sql.Error } {
+    if me_id == peer_id || peer_id <= 0 { return .None }
+    let peer_row = sql"SELECT id, username, password_hash, role, banned FROM users WHERE id = $peer_id".query_opt<UserAuthRow>()?
+    let .Some(peer) = peer_row else { return .None }
+    if peer.password_hash.is_empty() || peer.banned != 0 { return .None }
+    let a = if me_id < peer_id { me_id } else { peer_id }
+    let b = if me_id < peer_id { peer_id } else { me_id }
+    let existing = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE kind = 'dm' AND dm_user_a = $a AND dm_user_b = $b".query_opt<ChannelFullRow>()?
+    match existing {
+        .Some(c) => {
+            let mine = row_to_channel(c.clone(), me_id)?
+            let theirs = row_to_channel(c, peer_id)?
+            .Some((mine, theirs, false))
+        }
+        .None => {
+            let id = sql"INSERT INTO channels(guild_id, name, topic, kind, dm_user_a, dm_user_b) VALUES(0, 'dm', 'Direct message', 'dm', $a, $b) RETURNING id".returning_one<IdRow>()?.id
+            let row = ChannelFullRow { id, guild_id: 0, name: "dm", topic: "Direct message", kind: "dm", dm_user_a: a, dm_user_b: b }
+            let mine = row_to_channel(row.clone(), me_id)?
+            let theirs = row_to_channel(row, peer_id)?
+            .Some((mine, theirs, true))
+        }
+    }
+}
+
+pub fn load_bootstrap(me: shared.UserInfo, online_ids: Vec<i64>, all_voice: Vec<shared.VoiceParticipant>, invite_code: str) -> shared.BootstrapResponse needs { sql.Db } fails { sql.Error } {
+    let g_rows = sql"""
+SELECT g.id, g.name, g.description, g.icon_id, g.banner_id, g.banner_hex, g.accent_hex, g.tag, g.tag_hex, g.automod_words, g.verification_level
+FROM guilds g
+JOIN guild_members gm ON gm.guild_id = g.id
+WHERE gm.user_id = ${me.id} AND gm.banned = 0
+ORDER BY g.id ASC
+""".query_as<GuildRow>()?
+    let guilds: Vec<shared.Guild> = []
+    for g in g_rows {
+        guilds.push(row_to_guild(g))
+    }
+
+    let c_rows = sql"""
+SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b
+FROM channels
+WHERE (kind = 'dm' AND (dm_user_a = ${me.id} OR dm_user_b = ${me.id}))
+   OR (kind != 'dm' AND guild_id IN (SELECT guild_id FROM guild_members WHERE user_id = ${me.id} AND banned = 0))
+ORDER BY CASE WHEN kind = 'dm' THEN 1 ELSE 0 END ASC, guild_id ASC, id ASC
+""".query_as<ChannelFullRow>()?
+    let channels: Vec<shared.Channel> = []
+    for c in c_rows {
+        channels.push(row_to_channel(c, me.id)?)
+    }
+
+    let gm_rows = sql"""
+SELECT gm.guild_id, gm.user_id, gm.role, gm.banned, gm.custom_role_id
+FROM guild_members gm
+WHERE gm.guild_id IN (SELECT guild_id FROM guild_members WHERE user_id = ${me.id} AND banned = 0)
+""".query_as<GuildMemberRow>()?
+    let guild_members: Vec<shared.GuildMember> = []
+    for gm in gm_rows {
+        guild_members.push(shared.GuildMember {
+            guild_id: gm.guild_id,
+            user_id: gm.user_id,
+            role: gm.role.clone(),
+            banned: gm.banned != 0,
+            custom_role_id: gm.custom_role_id,
+        })
+    }
+
+    let gr_rows = sql"""
+SELECT id, guild_id, name, color_hex, is_admin, position
+FROM guild_roles
+WHERE guild_id IN (SELECT guild_id FROM guild_members WHERE user_id = ${me.id} AND banned = 0)
+ORDER BY guild_id ASC, position DESC, id ASC
+""".query_as<GuildRoleRow>()?
+    let guild_roles: Vec<shared.GuildRole> = []
+    for gr in gr_rows {
+        guild_roles.push(row_to_guild_role(gr))
+    }
+
+    let u_rows = sql"""
+SELECT id, username, role, banned, display_name, pronouns, presence_status,
+       bio, status_text, accent_hex, avatar_id, banner_id, banner_hex, avatar_frame, badges
+FROM users
+ORDER BY username ASC
+""".query_as<UserFullRow>()?
+    let members: Vec<shared.UserInfo> = []
+    for u in u_rows {
+        let hidden = u.id != me.id && u.presence_status == "invisible"
+        let is_on = u.banned == 0 && !hidden && (online_ids.contains(u.id) || u.id == me.id)
+        members.push(row_to_user_info(u, is_on))
+    }
+
+    let visible_voice: Vec<shared.VoiceParticipant> = []
+    for vp in all_voice {
+        for ch in channels {
+            if ch.id == vp.channel_id {
+                visible_voice.push(vp.clone())
+                break
+            }
+        }
+    }
+
+    shared.BootstrapResponse {
+        me: me.clone(),
+        guilds,
+        channels,
+        members,
+        guild_members,
+        guild_roles,
+        voice_states: visible_voice,
+        invite_code: invite_code.clone(),
+    }
+}
+
+priv fn load_reactions(message_id: i64, viewer_id: i64) -> Vec<shared.ReactionSummary> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"""
+SELECT emoji,
+       count(*) AS cnt,
+       SUM(CASE WHEN user_id = $viewer_id THEN 1 ELSE 0 END) AS mine
+FROM reactions
+WHERE message_id = $message_id
+GROUP BY emoji
+ORDER BY cnt DESC, emoji ASC
+""".query_as<ReactionAggRow>()?
+    let out: Vec<shared.ReactionSummary> = []
+    for r in rows {
+        out.push(shared.ReactionSummary {
+            emoji: r.emoji.clone(),
+            count: r.cnt,
+            reacted_by_me: r.mine > 0,
+        })
+    }
+    out
+}
+
+priv fn load_reply_info(reply_to_id: i64) -> (str, str) needs { sql.Db } fails { sql.Error } {
+    if reply_to_id <= 0 { return ("", "") }
+    let row = sql"""
+SELECT u.username AS author_name, m.body
+FROM messages m
+JOIN users u ON u.id = m.author_id
+WHERE m.id = $reply_to_id
+""".query_opt<ReplyPreviewRow>()?
+    match row {
+        .Some(r) => (r.author_name.clone(), preview_snippet(r.body))
+        .None => ("deleted", "[deleted message]")
+    }
+}
+
+priv fn row_to_message(row: MsgRow, viewer_id: i64) -> shared.Message needs { sql.Db } fails { sql.Error } {
+    let reactions = load_reactions(row.id, viewer_id)?
+    let attachments = load_attachments(row.id)?
+    let (reply_author, reply_preview) = load_reply_info(row.reply_to_id)?
+    shared.Message {
+        id: row.id,
+        channel_id: row.channel_id,
+        author_id: row.author_id,
+        author_name: row.author_name.clone(),
+        body: row.body.clone(),
+        created_at_ms: row.created_at_ms,
+        edited: row.edited != 0,
+        reply_to_id: row.reply_to_id,
+        reply_author,
+        reply_preview,
+        pinned: row.pinned != 0,
+        client_msg_id: row.client_msg_id.clone(),
+        reactions,
+        attachments,
+    }
+}
+
+pub fn load_message_by_id(message_id: i64, viewer_id: i64) -> Option<shared.Message> needs { sql.Db } fails { sql.Error } {
+    let row = sql"""
+SELECT m.id, m.channel_id, m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN users u ON u.id = m.author_id
+WHERE m.id = $message_id
+""".query_opt<MsgRow>()?
+    match row {
+        .Some(r) => .Some(row_to_message(r, viewer_id)?)
+        .None => .None
+    }
+}
+
+pub fn list_messages(channel_id: i64, viewer_id: i64, before_id: i64, limit: i64) -> (Vec<shared.Message>, bool) needs { sql.Db } fails { sql.Error } {
+    let cap = if limit <= 0 || limit > 100 { 50 } else { limit }
+    let fetch_lim = cap + 1
+    let rows = if before_id > 0 {
+        sql"""
+SELECT m.id, m.channel_id, m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN users u ON u.id = m.author_id
+WHERE m.channel_id = $channel_id AND m.id < $before_id
+ORDER BY m.id DESC
+LIMIT $fetch_lim
+""".query_as<MsgRow>()?
+    } else {
+        sql"""
+SELECT m.id, m.channel_id, m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN users u ON u.id = m.author_id
+WHERE m.channel_id = $channel_id
+ORDER BY m.id DESC
+LIMIT $fetch_lim
+""".query_as<MsgRow>()?
+    }
+    let has_more = rows.len() > cap.to_u64()
+    let take = if has_more { cap.to_u64() } else { rows.len() }
+    let rev: Vec<shared.Message> = []
+    for i in 0..take {
+        rev.push(row_to_message(rows[i].clone(), viewer_id)?)
+    }
+    rev.reverse()
+    (rev, has_more)
+}
+
+pub fn list_pinned_messages(channel_id: i64, viewer_id: i64) -> Vec<shared.Message> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"""
+SELECT m.id, m.channel_id, m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN users u ON u.id = m.author_id
+WHERE m.channel_id = $channel_id AND m.pinned != 0
+ORDER BY m.id DESC
+LIMIT 50
+""".query_as<MsgRow>()?
+    let out: Vec<shared.Message> = []
+    for r in rows {
+        out.push(row_to_message(r, viewer_id)?)
+    }
+    out
+}
+
+pub fn search_messages(viewer_id: i64, query: str, channel_id: i64, limit: i64) -> Vec<shared.SearchHit> needs { sql.Db } fails { sql.Error } {
+    let trimmed = query.trim()
+    if trimmed.is_empty() { return [] }
+    let pattern = "%"
+    pattern.push(trimmed)
+    pattern.push("%")
+    let cap = if limit <= 0 || limit > 50 { 30 } else { limit }
+    let rows = if channel_id > 0 {
+        sql"""
+SELECT m.id, m.channel_id, c.guild_id, c.name AS channel_name, c.kind, c.dm_user_a, c.dm_user_b,
+       m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN channels c ON c.id = m.channel_id
+JOIN users u ON u.id = m.author_id
+WHERE m.channel_id = $channel_id
+  AND (
+    (c.kind = 'dm' AND (c.dm_user_a = $viewer_id OR c.dm_user_b = $viewer_id))
+    OR (c.kind != 'dm' AND EXISTS (
+      SELECT 1 FROM guild_members gm WHERE gm.guild_id = c.guild_id AND gm.user_id = $viewer_id AND gm.banned = 0
+    ))
+  )
+  AND LOWER(m.body) LIKE LOWER($pattern)
+ORDER BY m.id DESC
+LIMIT $cap
+""".query_as<SearchHitRow>()?
+    } else {
+        sql"""
+SELECT m.id, m.channel_id, c.guild_id, c.name AS channel_name, c.kind, c.dm_user_a, c.dm_user_b,
+       m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id
+FROM messages m
+JOIN channels c ON c.id = m.channel_id
+JOIN users u ON u.id = m.author_id
+WHERE (
+    (c.kind = 'dm' AND (c.dm_user_a = $viewer_id OR c.dm_user_b = $viewer_id))
+    OR (c.kind != 'dm' AND EXISTS (
+      SELECT 1 FROM guild_members gm WHERE gm.guild_id = c.guild_id AND gm.user_id = $viewer_id AND gm.banned = 0
+    ))
+  )
+  AND LOWER(m.body) LIKE LOWER($pattern)
+ORDER BY m.id DESC
+LIMIT $cap
+""".query_as<SearchHitRow>()?
+    }
+    let out: Vec<shared.SearchHit> = []
+    for r in rows {
+        let ch_name = if r.kind == "dm" {
+            let pid = if r.dm_user_a == viewer_id { r.dm_user_b } else { r.dm_user_a }
+            match load_user_by_id(pid, false)? {
+                .Some(u) => u.username
+                .None => "dm"
+            }
+        } else {
+            r.channel_name.clone()
+        }
+        let msg = row_to_message(MsgRow {
+            id: r.id,
+            channel_id: r.channel_id,
+            author_id: r.author_id,
+            author_name: r.author_name.clone(),
+            body: r.body.clone(),
+            created_at_ms: r.created_at_ms,
+            edited: r.edited,
+            reply_to_id: r.reply_to_id,
+            pinned: r.pinned,
+            client_msg_id: r.client_msg_id.clone(),
+        }, viewer_id)?
+        out.push(shared.SearchHit {
+            channel_id: r.channel_id,
+            guild_id: r.guild_id,
+            channel_name: ch_name,
+            kind: r.kind.clone(),
+            message: msg,
+        })
+    }
+    out
+}
+
+pub fn guild_exists(guild_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    sql"SELECT count(*) AS cnt FROM guilds WHERE id = $guild_id".query_one<CountRow>()?.cnt > 0
+}
+
+pub fn create_message(channel_id: i64, author_id: i64, body: str, reply_to_id: i64, attachment_ids: Vec<str>, client_msg_id: str, ts_ms: i64) -> (shared.Message, bool) needs { sql.Db } fails { sql.Error } {
+    let raw_cid = client_msg_id.trim()
+    let cid = if raw_cid.len() > 64 { raw_cid[0..64].clone() } else { raw_cid.clone() }
+    if !cid.is_empty() {
+        let existing = sql"SELECT id FROM messages WHERE channel_id = $channel_id AND author_id = $author_id AND client_msg_id = $cid".query_opt<IdRow>()?
+        if existing is .Some(er) {
+            let .Some(em) = load_message_by_id(er.id, author_id)? else { fail sql.Error.NotFound {} }
+            return (em, false)
+        }
+    }
+    let valid_reply: i64 = if reply_to_id > 0 {
+        let cnt = sql"SELECT count(*) AS cnt FROM messages WHERE id = $reply_to_id AND channel_id = $channel_id".query_one<CountRow>()?.cnt
+        if cnt > 0 { reply_to_id } else { 0 }
+    } else { 0 }
+    let id = sql"INSERT INTO messages(channel_id, author_id, body, created_at_ms, edited, reply_to_id, pinned, client_msg_id) VALUES($channel_id, $author_id, $body, $ts_ms, 0, $valid_reply, 0, $cid) RETURNING id".returning_one<IdRow>()?.id
+    let cap: u64 = if attachment_ids.len() > 4 { 4 } else { attachment_ids.len() }
+    for i in 0..cap {
+        let aid = attachment_ids[i].trim().clone()
+        if !aid.is_empty() {
+            if load_upload(aid)? is .Some(_) {
+                let _ = sql"INSERT OR IGNORE INTO message_attachments(message_id, upload_id) VALUES($id, $aid)".exec()?
+            }
+        }
+    }
+    let .Some(msg) = load_message_by_id(id, author_id)? else {
+        fail sql.Error.NotFound {}
+    }
+    (msg, true)
+}
+
+pub enum OwnResult<T> {
+    Ok(T),
+    Missing,
+    Forbidden,
+}
+
+pub fn message_channel_access(message_id: i64, viewer_id: i64) -> Option<(i64, ChannelAccess)> needs { sql.Db } fails { sql.Error } {
+    let .Some(ch) = sql"SELECT channel_id FROM messages WHERE id = $message_id".query_opt<ChannelIdRow>()? else {
+        return .None
+    }
+    let acc = check_channel_access(ch.channel_id, viewer_id)?
+    .Some((ch.channel_id, acc))
+}
+
+pub fn edit_message(message_id: i64, caller_id: i64, new_body: str) -> OwnResult<(ChannelAccess, shared.Message)> needs { sql.Db } fails { sql.Error } {
+    let .Some(owner) = sql"SELECT author_id FROM messages WHERE id = $message_id".query_opt<AuthorRow>()? else {
+        return .Missing
+    }
+    let .Some((_, acc)) = message_channel_access(message_id, caller_id)? else { return .Missing }
+    if !acc.ok || owner.author_id != caller_id { return .Forbidden }
+    let _ = sql"UPDATE messages SET body = $new_body, edited = 1 WHERE id = $message_id".exec()?
+    match load_message_by_id(message_id, caller_id)? {
+        .Some(m) => .Ok((acc, m))
+        .None => .Missing
+    }
+}
+
+pub fn toggle_pin_message(message_id: i64, caller_id: i64, is_mod: bool) -> OwnResult<(ChannelAccess, shared.Message)> needs { sql.Db } fails { sql.Error } {
+    let .Some(row) = sql"SELECT m.id, m.channel_id, m.author_id, u.username AS author_name, m.body, m.created_at_ms, m.edited, m.reply_to_id, m.pinned, m.client_msg_id FROM messages m JOIN users u ON u.id = m.author_id WHERE m.id = $message_id".query_opt<MsgRow>()? else {
+        return .Missing
+    }
+    let acc = check_channel_access(row.channel_id, caller_id)?
+    if !acc.ok { return .Forbidden }
+    let allowed_mod = if acc.is_dm { false } else { is_mod || is_guild_mod(acc.guild_id, caller_id)? }
+    if !acc.is_dm && !allowed_mod && row.author_id != caller_id {
+        return .Forbidden
+    }
+    let next_pin: i64 = if row.pinned != 0 { 0 } else { 1 }
+    let _ = sql"UPDATE messages SET pinned = $next_pin WHERE id = $message_id".exec()?
+    match load_message_by_id(message_id, caller_id)? {
+        .Some(m) => .Ok((acc, m))
+        .None => .Missing
+    }
+}
+
+pub fn delete_message(message_id: i64, caller_id: i64, is_mod: bool) -> OwnResult<(ChannelAccess, i64)> needs { sql.Db } fails { sql.Error } {
+    let .Some(owner) = sql"SELECT author_id FROM messages WHERE id = $message_id".query_opt<AuthorRow>()? else {
+        return .Missing
+    }
+    let .Some((ch_id, acc)) = message_channel_access(message_id, caller_id)? else { return .Missing }
+    if !acc.ok { return .Forbidden }
+    let allowed_mod = if acc.is_dm { false } else { is_mod || is_guild_mod(acc.guild_id, caller_id)? }
+    if owner.author_id != caller_id && !(allowed_mod && !acc.is_dm) { return .Forbidden }
+    let _ = sql"DELETE FROM message_attachments WHERE message_id = $message_id".exec()?
+    let _ = sql"DELETE FROM reactions WHERE message_id = $message_id".exec()?
+    let _ = sql"DELETE FROM messages WHERE id = $message_id".exec()?
+    .Ok((acc, ch_id))
+}
+
+pub fn toggle_reaction(message_id: i64, user_id: i64, emoji: str) -> OwnResult<(ChannelAccess, i64, shared.ToggleReactionResponse)> needs { sql.Db } fails { sql.Error } {
+    let .Some((ch_id, acc)) = message_channel_access(message_id, user_id)? else {
+        return .Missing
+    }
+    if !acc.ok { return .Forbidden }
+    let existing = sql"SELECT count(*) AS cnt FROM reactions WHERE message_id = $message_id AND user_id = $user_id AND emoji = $emoji".query_one<CountRow>()?.cnt
+    let active = if existing > 0 {
+        let _ = sql"DELETE FROM reactions WHERE message_id = $message_id AND user_id = $user_id AND emoji = $emoji".exec()?
+        false
+    } else {
+        let _ = sql"INSERT INTO reactions(message_id, user_id, emoji) VALUES($message_id, $user_id, $emoji)".exec()?
+        true
+    }
+    let count = sql"SELECT count(*) AS cnt FROM reactions WHERE message_id = $message_id AND emoji = $emoji".query_one<CountRow>()?.cnt
+    .Ok((acc, ch_id, shared.ToggleReactionResponse {
+        message_id,
+        emoji: emoji.clone(),
+        active,
+        count,
+    }))
+}
+
+pub fn create_guild(name: str, creator_id: i64) -> shared.CreateGuildResponse needs { sql.Db } fails { sql.Error } {
+    let gid = sql"INSERT INTO guilds(name) VALUES($name) RETURNING id".returning_one<IdRow>()?.id
+    let cid = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES($gid, 'general', 'Bienvenido al servidor', 'text') RETURNING id".returning_one<IdRow>()?.id
+    let vid = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES($gid, 'sala-abierta', 'Sala de voz abierta', 'voice') RETURNING id".returning_one<IdRow>()?.id
+    let mem_opt: Option<shared.GuildMember> = if creator_id > 0 {
+        let _ = sql"INSERT OR REPLACE INTO guild_members(guild_id, user_id, role, banned) VALUES($gid, $creator_id, 'owner', 0)".exec()?
+        let _ = sql"INSERT OR IGNORE INTO guild_members(guild_id, user_id, role, banned) SELECT $gid, id, 'member', 0 FROM users WHERE password_hash != '' AND id != $creator_id AND banned = 0".exec()?
+        .Some(shared.GuildMember { guild_id: gid, user_id: creator_id, role: "owner", banned: false })
+    } else {
+        .None
+    }
+    shared.CreateGuildResponse {
+        guild: shared.Guild { id: gid, name: name.clone() },
+        channel: shared.Channel { id: cid, guild_id: gid, name: "general", topic: "Bienvenido al servidor", kind: "text" },
+        voice_channel: .Some(shared.Channel { id: vid, guild_id: gid, name: "sala-abierta", topic: "Sala de voz abierta", kind: "voice" }),
+        membership: mem_opt,
+    }
+}
+
+pub enum LeaveGuildResult {
+    Ok,
+    Missing,
+    LastGuild,
+    SoleOwner,
+}
+
+pub fn leave_guild(guild_id: i64, user_id: i64) -> LeaveGuildResult needs { sql.Db } fails { sql.Error } {
+    let .Some(gm) = user_guild_membership(guild_id, user_id)? else {
+        return .Missing
+    }
+    let my_guilds = sql"SELECT count(*) AS cnt FROM guild_members WHERE user_id = $user_id AND banned = 0".query_one<CountRow>()?.cnt
+    if my_guilds <= 1 {
+        return .LastGuild
+    }
+    if gm.role == "owner" {
+        let other_owners = sql"SELECT count(*) AS cnt FROM guild_members WHERE guild_id = $guild_id AND user_id != $user_id AND role = 'owner' AND banned = 0".query_one<CountRow>()?.cnt
+        if other_owners == 0 {
+            return .SoleOwner
+        }
+    }
+    let _ = sql"DELETE FROM guild_members WHERE guild_id = $guild_id AND user_id = $user_id".exec()?
+    .Ok
+}
+
+pub fn load_guild_by_id(guild_id: i64) -> Option<shared.Guild> needs { sql.Db } fails { sql.Error } {
+    let row = sql"""
+SELECT id, name, description, icon_id, banner_id, banner_hex, accent_hex, tag, tag_hex, automod_words, verification_level
+FROM guilds
+WHERE id = $guild_id
+""".query_opt<GuildRow>()?
+    match row {
+        .Some(r) => .Some(row_to_guild(r))
+        .None => .None
+    }
+}
+
+pub fn guild_automod_words(guild_id: i64) -> str needs { sql.Db } fails { sql.Error } {
+    match sql"SELECT automod_words FROM guilds WHERE id = $guild_id".query_opt<AutomodRow>()? {
+        .Some(r) => shared.sanitize_automod_words(r.automod_words)
+        .None => ""
+    }
+}
+
+pub fn update_guild(guild_id: i64, name: str) -> Option<shared.Guild> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    let _ = sql"UPDATE guilds SET name = $name WHERE id = $guild_id".exec()?
+    load_guild_by_id(guild_id)?
+}
+
+pub fn update_guild_settings(guild_id: i64, req: shared.UpdateGuildRequest) -> Option<shared.Guild> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    if !req.update_customization {
+        return update_guild(guild_id, req.name)?
+    }
+    let clean_auto = shared.sanitize_automod_words(req.automod_words)
+    let clean_ver = shared.normalize_verification_level(req.verification_level)
+    let _ = sql"""
+UPDATE guilds
+SET name = ${req.name},
+    description = ${req.description},
+    icon_id = ${req.icon_id},
+    banner_id = ${req.banner_id},
+    banner_hex = ${req.banner_hex},
+    accent_hex = ${req.accent_hex},
+    tag = ${req.tag},
+    tag_hex = ${req.tag_hex},
+    automod_words = $clean_auto,
+    verification_level = $clean_ver
+WHERE id = $guild_id
+""".exec()?
+    load_guild_by_id(guild_id)?
+}
+
+pub fn list_guild_roles(guild_id: i64) -> Vec<shared.GuildRole> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"""
+SELECT id, guild_id, name, color_hex, is_admin, position
+FROM guild_roles
+WHERE guild_id = $guild_id
+ORDER BY position DESC, id ASC
+""".query_as<GuildRoleRow>()?
+    let out: Vec<shared.GuildRole> = []
+    for r in rows { out.push(row_to_guild_role(r)) }
+    out
+}
+
+pub fn create_guild_role(guild_id: i64, name: str, color_hex: str, is_admin: bool) -> Option<shared.GuildRole> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    let adm: i64 = if is_admin { 1 } else { 0 }
+    let col = if color_hex.trim().is_empty() { "#E8B4A0" } else { color_hex.trim().upper() }
+    let next_pos = sql"SELECT count(*) AS cnt FROM guild_roles WHERE guild_id = $guild_id".query_one<CountRow>()?.cnt + 1
+    let id = sql"""
+INSERT INTO guild_roles(guild_id, name, color_hex, is_admin, position)
+VALUES($guild_id, $name, $col, $adm, $next_pos)
+RETURNING id
+""".returning_one<IdRow>()?.id
+    .Some(shared.GuildRole { id, guild_id, name: name.clone(), color_hex: col, is_admin, position: next_pos })
+}
+
+pub fn delete_guild_role(guild_id: i64, role_id: i64) -> bool needs { sql.Db } fails { sql.Error } {
+    let exists = sql"SELECT count(*) AS cnt FROM guild_roles WHERE guild_id = $guild_id AND id = $role_id".query_one<CountRow>()?.cnt
+    if exists == 0 { return false }
+    let _ = sql"UPDATE guild_members SET custom_role_id = 0 WHERE guild_id = $guild_id AND custom_role_id = $role_id".exec()?
+    let _ = sql"DELETE FROM guild_roles WHERE guild_id = $guild_id AND id = $role_id".exec()?
+    true
+}
+
+pub fn set_guild_member_custom_role(guild_id: i64, target_id: i64, custom_role_id: i64) -> Option<shared.GuildMember> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    if custom_role_id > 0 {
+        let valid_r = sql"SELECT count(*) AS cnt FROM guild_roles WHERE guild_id = $guild_id AND id = $custom_role_id".query_one<CountRow>()?.cnt
+        if valid_r == 0 { return .None }
+    }
+    let .Some(_) = user_guild_membership(guild_id, target_id)? else { return .None }
+    let _ = sql"UPDATE guild_members SET custom_role_id = $custom_role_id WHERE guild_id = $guild_id AND user_id = $target_id".exec()?
+    user_guild_membership(guild_id, target_id)?
+}
+
+pub fn list_guild_invites(guild_id: i64) -> Vec<shared.GuildInvite> needs { sql.Db } fails { sql.Error } {
+    let rows = sql"""
+SELECT i.code, i.guild_id, i.creator_id, u.username AS creator_name, i.max_uses, i.uses, i.created_at_ms
+FROM guild_invites i
+JOIN users u ON u.id = i.creator_id
+WHERE i.guild_id = $guild_id
+ORDER BY i.created_at_ms DESC
+""".query_as<GuildInviteRow>()?
+    let out: Vec<shared.GuildInvite> = []
+    for r in rows {
+        out.push(shared.GuildInvite {
+            code: r.code.clone(),
+            guild_id: r.guild_id,
+            creator_id: r.creator_id,
+            creator_name: r.creator_name.clone(),
+            max_uses: r.max_uses,
+            uses: r.uses,
+            created_at_ms: r.created_at_ms,
+        })
+    }
+    out
+}
+
+pub fn create_guild_invite(guild_id: i64, creator_id: i64, creator_name: str, code: str, max_uses: i64, ts_ms: i64) -> Option<shared.GuildInvite> needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .None }
+    let cap: i64 = if max_uses < 0 { 0 } else if max_uses > 1000 { 1000 } else { max_uses }
+    let _ = sql"""
+INSERT INTO guild_invites(code, guild_id, creator_id, max_uses, uses, created_at_ms)
+VALUES($code, $guild_id, $creator_id, $cap, 0, $ts_ms)
+""".exec()?
+    .Some(shared.GuildInvite {
+        code: code.clone(),
+        guild_id,
+        creator_id,
+        creator_name: creator_name.clone(),
+        max_uses: cap,
+        uses: 0,
+        created_at_ms: ts_ms,
+    })
+}
+
+pub fn delete_guild_invite(guild_id: i64, code: str) -> bool needs { sql.Db } fails { sql.Error } {
+    let exists = sql"SELECT count(*) AS cnt FROM guild_invites WHERE guild_id = $guild_id AND code = $code".query_one<CountRow>()?.cnt
+    if exists == 0 { return false }
+    let _ = sql"DELETE FROM guild_invites WHERE guild_id = $guild_id AND code = $code".exec()?
+    true
+}
+
+pub fn find_valid_guild_invite(code: str) -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    let row = sql"""
+SELECT guild_id
+FROM guild_invites
+WHERE code = $code AND (max_uses = 0 OR uses < max_uses)
+""".query_opt<GuildIdRow>()?
+    match row {
+        .Some(r) => .Some(r.guild_id)
+        .None => .None
+    }
+}
+
+pub enum JoinInviteResult {
+    Ok(shared.JoinInviteResponse),
+    InvalidOrExhausted,
+    Banned,
+}
+
+pub fn join_guild_by_invite(code: str, user_id: i64) -> JoinInviteResult needs { sql.Db } fails { sql.Error } {
+    let clean = code.trim()
+    let .Some(gid) = find_valid_guild_invite(clean)? else { return .InvalidOrExhausted }
+    let .Some(guild) = load_guild_by_id(gid)? else { return .InvalidOrExhausted }
+    let existing = user_guild_membership(gid, user_id)?
+    let mem = match existing {
+        .Some(gm) => {
+            if gm.banned { return .Banned }
+            gm
+        }
+        .None => {
+            let _ = sql"INSERT INTO guild_members(guild_id, user_id, role, banned, custom_role_id) VALUES($gid, $user_id, 'member', 0, 0)".exec()?
+            let _ = sql"UPDATE guild_invites SET uses = uses + 1 WHERE code = $clean".exec()?
+            shared.GuildMember { guild_id: gid, user_id, role: "member", banned: false, custom_role_id: 0 }
+        }
+    }
+    let c_rows = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE guild_id = $gid AND kind != 'dm' ORDER BY id ASC".query_as<ChannelFullRow>()?
+    let channels: Vec<shared.Channel> = []
+    for c in c_rows { channels.push(row_to_channel(c, user_id)?) }
+    .Ok(shared.JoinInviteResponse { guild, channels, membership: mem })
+}
+
+pub fn record_audit_log(guild_id: i64, actor_id: i64, actor_name: str, action: str, target: str, detail: str, ts_ms: i64) needs { sql.Db } {
+    if guild_id <= 0 { return }
+    let _ = try {
+        let _ = sql"""
+INSERT INTO audit_logs(guild_id, actor_id, actor_name, action, target, detail, created_at_ms)
+VALUES($guild_id, $actor_id, $actor_name, $action, $target, $detail, $ts_ms)
+""".exec()?
+    } catch { _ => () }
+}
+
+pub fn list_audit_logs(guild_id: i64, filter_actor_id: i64, filter_action: str, limit: i64) -> Vec<shared.AuditLogEntry> needs { sql.Db } fails { sql.Error } {
+    let cap = if limit <= 0 || limit > 100 { 50 } else { limit }
+    let act = filter_action.trim().lower()
+    let rows = sql"""
+SELECT id, guild_id, actor_id, actor_name, action, target, detail, created_at_ms
+FROM audit_logs
+WHERE guild_id = $guild_id
+ORDER BY id DESC
+LIMIT 200
+""".query_as<AuditLogRow>()?
+    let out: Vec<shared.AuditLogEntry> = []
+    for r in rows {
+        if out.len() >= cap.to_u64() { break }
+        if filter_actor_id > 0 && r.actor_id != filter_actor_id { continue }
+        if !act.is_empty() && !r.action.lower().starts_with(act) { continue }
+        out.push(shared.AuditLogEntry {
+            id: r.id,
+            guild_id: r.guild_id,
+            actor_id: r.actor_id,
+            actor_name: r.actor_name.clone(),
+            action: r.action.clone(),
+            target: r.target.clone(),
+            detail: r.detail.clone(),
+            created_at_ms: r.created_at_ms,
+        })
+    }
+    out
+}
+
+pub enum DeleteResult {
+    Ok,
+    Missing,
+    LastRemaining,
+}
+
+pub fn delete_guild(guild_id: i64) -> DeleteResult needs { sql.Db } fails { sql.Error } {
+    if !guild_exists(guild_id)? { return .Missing }
+    let total = sql"SELECT count(*) AS cnt FROM guilds".query_one<CountRow>()?.cnt
+    if total <= 1 { return .LastRemaining }
+    let _ = sql"DELETE FROM message_attachments WHERE message_id IN (SELECT id FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE guild_id = $guild_id))".exec()?
+    let _ = sql"DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE guild_id = $guild_id))".exec()?
+    let _ = sql"DELETE FROM messages WHERE channel_id IN (SELECT id FROM channels WHERE guild_id = $guild_id)".exec()?
+    let _ = sql"DELETE FROM channel_reads WHERE channel_id IN (SELECT id FROM channels WHERE guild_id = $guild_id)".exec()?
+    let _ = sql"DELETE FROM channels WHERE guild_id = $guild_id".exec()?
+    let _ = sql"DELETE FROM guild_roles WHERE guild_id = $guild_id".exec()?
+    let _ = sql"DELETE FROM guild_invites WHERE guild_id = $guild_id".exec()?
+    let _ = sql"DELETE FROM audit_logs WHERE guild_id = $guild_id".exec()?
+    let _ = sql"DELETE FROM guild_members WHERE guild_id = $guild_id".exec()?
+    let _ = sql"DELETE FROM guilds WHERE id = $guild_id".exec()?
+    .Ok
+}
+
+pub fn channel_guild_id(channel_id: i64) -> Option<i64> needs { sql.Db } fails { sql.Error } {
+    match sql"SELECT guild_id FROM channels WHERE id = $channel_id AND kind != 'dm'".query_opt<GuildIdRow>()? {
+        .Some(r) => .Some(r.guild_id)
+        .None => .None
+    }
+}
+
+pub fn channel_kind(channel_id: i64) -> Option<str> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE id = $channel_id".query_opt<ChannelFullRow>()?
+    match row {
+        .Some(c) => .Some(c.kind.clone())
+        .None => .None
+    }
+}
+
+pub fn create_channel(guild_id: i64, name: str, topic: str, kind: str) -> shared.Channel needs { sql.Db } fails { sql.Error } {
+    let ch_kind = if kind.trim() == "voice" { "voice" } else { "text" }
+    let cid = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES($guild_id, $name, $topic, $ch_kind) RETURNING id".returning_one<IdRow>()?.id
+    shared.Channel { id: cid, guild_id, name: name.clone(), topic: topic.clone(), kind: ch_kind }
+}
+
+pub fn update_channel(channel_id: i64, name: str, topic: str) -> Option<shared.Channel> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE id = $channel_id AND kind != 'dm'".query_opt<ChannelFullRow>()?
+    let .Some(c) = row else { return .None }
+    let _ = sql"UPDATE channels SET name = $name, topic = $topic WHERE id = $channel_id".exec()?
+    let out_kind = if c.kind == "voice" { "voice" } else { "text" }
+    .Some(shared.Channel { id: channel_id, guild_id: c.guild_id, name: name.clone(), topic: topic.clone(), kind: out_kind })
+}
+
+pub fn delete_channel(channel_id: i64) -> Option<(i64, DeleteResult)> needs { sql.Db } fails { sql.Error } {
+    let row = sql"SELECT id, guild_id, name, topic, kind, dm_user_a, dm_user_b FROM channels WHERE id = $channel_id AND kind != 'dm'".query_opt<ChannelFullRow>()?
+    let .Some(c) = row else { return .Some((0, .Missing)) }
+    if c.kind != "voice" {
+        let sibling_cnt = sql"SELECT count(*) AS cnt FROM channels WHERE guild_id = ${c.guild_id} AND kind = 'text'".query_one<CountRow>()?.cnt
+        if sibling_cnt <= 1 { return .Some((c.guild_id, .LastRemaining)) }
+    }
+    let _ = sql"DELETE FROM message_attachments WHERE message_id IN (SELECT id FROM messages WHERE channel_id = $channel_id)".exec()?
+    let _ = sql"DELETE FROM reactions WHERE message_id IN (SELECT id FROM messages WHERE channel_id = $channel_id)".exec()?
+    let _ = sql"DELETE FROM messages WHERE channel_id = $channel_id".exec()?
+    let _ = sql"DELETE FROM channel_reads WHERE channel_id = $channel_id".exec()?
+    let _ = sql"DELETE FROM channels WHERE id = $channel_id".exec()?
+    .Some((c.guild_id, .Ok))
+}

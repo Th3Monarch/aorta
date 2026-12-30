@@ -1,0 +1,326 @@
+namespace server
+
+pub enum WsOutMsg {
+    Text(str),
+    Binary(Vec<u8>),
+}
+
+pub struct WsClientEntry {
+    pub id: u64,
+    pub user_id: i64,
+    pub username: str,
+    pub tx: std.sync.Sink<WsOutMsg>,
+}
+
+pub struct HubInner {
+    pub next_id: u64 = 1,
+    pub clients: Vec<WsClientEntry> = [],
+    pub voice_members: Vec<shared.VoiceParticipant> = [],
+}
+
+pub struct Hub {
+    pub inner: std.sync.Shared<std.sync.Mutex<HubInner>>,
+}
+
+pub fn Hub.new() -> Hub {
+    Hub { inner: std.sync.Shared.new_mutex<HubInner>(HubInner {}) }
+}
+
+pub fn Hub.share(h: Hub) -> Hub {
+    Hub { inner: h.inner.share() }
+}
+
+pub fn Hub.release(move h: Hub) {
+    let Hub { inner } = move h
+    inner.release_mutex_with { move h_in =>
+        let HubInner { next_id: _, clients, voice_members: _ } = move h_in
+        clients.drain_with { move entry =>
+            let WsClientEntry { id: _, user_id: _, username: _, tx } = move entry
+            tx.close()
+            tx.release()
+        }
+    }
+}
+
+priv fn collect_voice_in(list: Vec<shared.VoiceParticipant>, channel_id: i64) -> Vec<shared.VoiceParticipant> {
+    let out: Vec<shared.VoiceParticipant> = []
+    for vp in list {
+        if vp.channel_id == channel_id {
+            out.push(vp.clone())
+        }
+    }
+    out
+}
+
+priv fn remove_voice_user(mut list: Vec<shared.VoiceParticipant>, user_id: i64) -> i64 {
+    let old_ch: i64 = 0
+    let kept: Vec<shared.VoiceParticipant> = []
+    for vp in list {
+        if vp.user_id == user_id {
+            old_ch = vp.channel_id
+        } else {
+            kept.push(vp.clone())
+        }
+    }
+    list = move kept
+    old_ch
+}
+
+pub fn Hub.register(h: Hub, user_id: i64, username: str, move tx: std.sync.Sink<WsOutMsg>) -> (u64, bool) {
+    let (id, became_online): (u64, bool) = h.inner.with_mutex { mut inner =>
+        let was_online = false
+        for i in 0..inner.clients.len() {
+            if inner.clients[i].user_id == user_id { was_online = true }
+        }
+        let cid = inner.next_id
+        inner.next_id += 1
+        inner.clients.push(WsClientEntry {
+            id: cid,
+            user_id,
+            username: username.clone(),
+            tx: move tx,
+        })
+        (cid, !was_online)
+    }
+    if became_online {
+        h.broadcast(shared.ServerEvent.presence_changed(user_id, username, true))
+    }
+    (id, became_online)
+}
+
+pub fn Hub.unregister(h: Hub, client_id: u64) {
+    let gone: Option<(i64, str, bool, i64, Vec<shared.VoiceParticipant>)> = h.inner.with_mutex { mut inner =>
+        let idx: u64 = 0
+        let has_idx = false
+        for i in 0..inner.clients.len() {
+            if inner.clients[i].id == client_id {
+                idx = i
+                has_idx = true
+            }
+        }
+        if !has_idx { return .None }
+        let removed = inner.clients.swap_remove(idx) catch { NotFound {} => return .None }
+        let WsClientEntry { id: _, user_id, username, tx } = move removed
+        tx.close()
+        tx.release()
+        let still_online = false
+        for i in 0..inner.clients.len() {
+            if inner.clients[i].user_id == user_id { still_online = true }
+        }
+        let left_ch: i64 = 0
+        let left_list: Vec<shared.VoiceParticipant> = []
+        if !still_online {
+            left_ch = remove_voice_user(mut inner.voice_members, user_id)
+            if left_ch > 0 {
+                left_list = collect_voice_in(inner.voice_members, left_ch)
+            }
+        }
+        .Some((user_id, move username, !still_online, left_ch, left_list))
+    }
+    if gone is .Some((uid, uname, went_offline, left_ch, left_list)) {
+        if left_ch > 0 {
+            h.broadcast(shared.ServerEvent.voice_state(left_ch, left_list))
+        }
+        if went_offline {
+            h.broadcast(shared.ServerEvent.presence_changed(uid, uname, false))
+        }
+    }
+}
+
+pub fn Hub.online_user_ids(h: Hub) -> Vec<i64> {
+    h.inner.with_mutex { mut inner =>
+        let out: Vec<i64> = []
+        for i in 0..inner.clients.len() {
+            let uid = inner.clients[i].user_id
+            if !out.contains(uid) { out.push(uid) }
+        }
+        out
+    }
+}
+
+pub fn Hub.broadcast(h: Hub, event: shared.ServerEvent) {
+    let payload = std.json.encode<shared.ServerEvent>(event)
+    h.inner.with_mutex { mut inner =>
+        for i in 0..inner.clients.len() {
+            let _ = inner.clients[i].tx.try_send(WsOutMsg.Text(payload.clone()))
+        }
+    }
+}
+
+pub fn Hub.send_to_user(h: Hub, user_id: i64, event: shared.ServerEvent) {
+    let payload = std.json.encode<shared.ServerEvent>(event)
+    h.inner.with_mutex { mut inner =>
+        for i in 0..inner.clients.len() {
+            if inner.clients[i].user_id == user_id {
+                let _ = inner.clients[i].tx.try_send(WsOutMsg.Text(payload.clone()))
+            }
+        }
+    }
+}
+
+pub fn Hub.send_to_users(h: Hub, user_ids: Vec<i64>, event: shared.ServerEvent) {
+    let payload = std.json.encode<shared.ServerEvent>(event)
+    h.inner.with_mutex { mut inner =>
+        for i in 0..inner.clients.len() {
+            if user_ids.contains(inner.clients[i].user_id) {
+                let _ = inner.clients[i].tx.try_send(WsOutMsg.Text(payload.clone()))
+            }
+        }
+    }
+}
+
+pub fn Hub.voice_participants_in(h: Hub, channel_id: i64) -> Vec<shared.VoiceParticipant> {
+    h.inner.with_mutex { mut inner =>
+        collect_voice_in(inner.voice_members, channel_id)
+    }
+}
+
+pub fn Hub.all_voice_states(h: Hub) -> Vec<shared.VoiceParticipant> {
+    h.inner.with_mutex { mut inner =>
+        let out: Vec<shared.VoiceParticipant> = []
+        for vp in inner.voice_members { out.push(vp.clone()) }
+        out
+    }
+}
+
+pub fn Hub.user_voice_channel(h: Hub, user_id: i64) -> i64 {
+    h.inner.with_mutex { mut inner =>
+        for vp in inner.voice_members {
+            if vp.user_id == user_id { return vp.channel_id }
+        }
+        0
+    }
+}
+
+pub fn Hub.voice_join(
+    h: Hub,
+    user_id: i64,
+    username: str,
+    channel_id: i64,
+    muted: bool,
+    deafened: bool,
+) -> (i64, Vec<shared.VoiceParticipant>, Vec<shared.VoiceParticipant>) {
+    h.inner.with_mutex { mut inner =>
+        let prev_ch = remove_voice_user(mut inner.voice_members, user_id)
+        let prev_list = if prev_ch > 0 && prev_ch != channel_id {
+            collect_voice_in(inner.voice_members, prev_ch)
+        } else { [] }
+        inner.voice_members.push(shared.VoiceParticipant {
+            channel_id,
+            user_id,
+            username: username.clone(),
+            muted,
+            deafened,
+            speaking: false,
+        })
+        let new_list = collect_voice_in(inner.voice_members, channel_id)
+        (if prev_ch != channel_id { prev_ch } else { 0 }, prev_list, new_list)
+    }
+}
+
+pub fn Hub.voice_leave(h: Hub, user_id: i64) -> Option<(i64, Vec<shared.VoiceParticipant>)> {
+    h.inner.with_mutex { mut inner =>
+        let old_ch = remove_voice_user(mut inner.voice_members, user_id)
+        if old_ch <= 0 { return .None }
+        .Some((old_ch, collect_voice_in(inner.voice_members, old_ch)))
+    }
+}
+
+pub fn Hub.voice_update_state(
+    h: Hub,
+    user_id: i64,
+    muted: bool,
+    deafened: bool,
+    speaking: bool,
+) -> Option<(i64, Vec<shared.VoiceParticipant>)> {
+    h.inner.with_mutex { mut inner =>
+        let ch_id: i64 = 0
+        for i in 0..inner.voice_members.len() {
+            if inner.voice_members[i].user_id == user_id {
+                inner.voice_members[i].muted = muted
+                inner.voice_members[i].deafened = deafened
+                inner.voice_members[i].speaking = if muted { false } else { speaking }
+                ch_id = inner.voice_members[i].channel_id
+                break
+            }
+        }
+        if ch_id <= 0 { return .None }
+        .Some((ch_id, collect_voice_in(inner.voice_members, ch_id)))
+    }
+}
+
+pub fn Hub.relay_voice_pcm(h: Hub, sender_user_id: i64, channel_id: i64, pcm: [u8]) {
+    if pcm.len() == 0 || pcm.len() > 3840 { return }
+    let b = std.bytes.Bytes.with_capacity(12 + pcm.len())
+    b.push_u64_le(sender_user_id.to_u64())
+    b.push_u32_le(channel_id.to_u64().to_u32())
+    b.push_bytes(pcm)
+    let frame = std.bytes.Bytes.into_vec(move b)
+
+    h.inner.with_mutex { mut inner =>
+        let sender_ok = false
+        for vp in inner.voice_members {
+            if vp.user_id == sender_user_id && vp.channel_id == channel_id && !vp.muted {
+                sender_ok = true
+                break
+            }
+        }
+        if !sender_ok { return }
+
+        let targets: Vec<i64> = []
+        for vp in inner.voice_members {
+            if vp.channel_id == channel_id && vp.user_id != sender_user_id && !vp.deafened {
+                targets.push(vp.user_id)
+            }
+        }
+        if targets.len() == 0 { return }
+        for i in 0..inner.clients.len() {
+            if targets.contains(inner.clients[i].user_id) {
+                let _ = inner.clients[i].tx.try_send(WsOutMsg.Binary(frame.clone()))
+            }
+        }
+    }
+}
+
+pub fn Hub.disconnect_user(h: Hub, user_id: i64) {
+    let info: Option<(str, i64, Vec<shared.VoiceParticipant>)> = h.inner.with_mutex { mut inner =>
+        let uname = ""
+        let removed_any = false
+        let i: u64 = 0
+        while i < inner.clients.len() {
+            if inner.clients[i].user_id == user_id {
+                let removed = inner.clients.swap_remove(i) catch { NotFound {} => break }
+                let WsClientEntry { id: _, user_id: _, username, tx } = move removed
+                uname = move username
+                tx.close()
+                tx.release()
+                removed_any = true
+            } else {
+                i += 1
+            }
+        }
+        let left_ch = remove_voice_user(mut inner.voice_members, user_id)
+        let left_list = if left_ch > 0 { collect_voice_in(inner.voice_members, left_ch) } else { [] }
+        if removed_any || left_ch > 0 { .Some((move uname, left_ch, left_list)) } else { .None }
+    }
+    if info is .Some((uname, left_ch, left_list)) {
+        if left_ch > 0 {
+            h.broadcast(shared.ServerEvent.voice_state(left_ch, left_list))
+        }
+        if !uname.is_empty() {
+            h.broadcast(shared.ServerEvent.presence_changed(user_id, uname, false))
+        }
+    }
+}
+
+pub fn Hub.close_all(h: Hub) {
+    h.inner.with_mutex { mut inner =>
+        while inner.clients.len() > 0 {
+            let entry = inner.clients.pop() catch { NotFound {} => break }
+            let WsClientEntry { id: _, user_id: _, username: _, tx } = move entry
+            tx.close()
+            tx.release()
+        }
+        inner.voice_members.clear()
+    }
+}

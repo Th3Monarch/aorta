@@ -1,0 +1,175 @@
+namespace server
+
+priv const HEX_TABLE: [u8; 16] = ['0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f']
+
+// OWASP Argon2id baseline parameters (19 MiB, 2 passes, 1 lane).
+priv const ARGON2_MEM_KIB: u32 = 19_456u32
+priv const ARGON2_ITERS: u32 = 2u32
+priv const ARGON2_PAR: u32 = 1u32
+priv const ARGON2_TAG_LEN: u64 = 32u64
+
+pub fn bytes_to_hex(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(bytes.len() * 2)
+    for b in bytes {
+        out.push_byte(HEX_TABLE[(b >> 4).to_u64()])
+        out.push_byte(HEX_TABLE[(b & 0x0f).to_u64()])
+    }
+    out.to_str() ?? ""
+}
+
+priv fn hex_nibble(b: u8) -> Option<u8> {
+    if b >= '0' && b <= '9' { return .Some(b - '0') }
+    if b >= 'a' && b <= 'f' { return .Some(10 + b - 'a') }
+    if b >= 'A' && b <= 'F' { return .Some(10 + b - 'A') }
+    .None
+}
+
+pub fn hex_to_bytes(s: str) -> Option<std.bytes.Bytes> {
+    if s.len() % 2 != 0 { return .None }
+    let out = std.bytes.Bytes.with_capacity(s.len() / 2)
+    let i: u64 = 0
+    while i < s.len() {
+        let .Some(hi) = hex_nibble(s.byte(i)) else { return .None }
+        let .Some(lo) = hex_nibble(s.byte(i + 1)) else { return .None }
+        out.push_byte((hi << 4) | lo)
+        i += 2
+    }
+    .Some(out)
+}
+
+pub fn hash_password(password: str) -> str needs { std.sys.Random } {
+    let salt = std.sys.Random.bytes(16) catch { _ => return "" }
+    let pw_bytes = std.bytes.of_str(password)
+    let tag = std.crypto.argon2id(pw_bytes.view_of(), salt.view_of(), ARGON2_MEM_KIB, ARGON2_ITERS, ARGON2_PAR, ARGON2_TAG_LEN) catch {
+        _ => return ""
+    }
+    let out = "argon2id$"
+    out.push("${ARGON2_MEM_KIB}")
+    out.push("$")
+    out.push("${ARGON2_ITERS}")
+    out.push("$")
+    out.push("${ARGON2_PAR}")
+    out.push("$")
+    out.push(bytes_to_hex(salt.view_of()))
+    out.push("$")
+    out.push(bytes_to_hex(tag.view_of()))
+    out
+}
+
+pub fn verify_password(password: str, stored: str) -> bool {
+    if stored.is_empty() { return false }
+    let parts = stored.split("$")
+    if parts.len() != 6 { return false }
+    if parts[0] != "argon2id" { return false }
+    let mem_u64 = std.num.parse_u64(parts[1]) catch { _ => return false }
+    let iters_u64 = std.num.parse_u64(parts[2]) catch { _ => return false }
+    let par_u64 = std.num.parse_u64(parts[3]) catch { _ => return false }
+    if mem_u64 == 0 || mem_u64 > 262_144 || iters_u64 == 0 || iters_u64 > 16 || par_u64 == 0 || par_u64 > 16 {
+        return false
+    }
+    let .Some(salt) = hex_to_bytes(parts[4]) else { return false }
+    let .Some(expected) = hex_to_bytes(parts[5]) else { return false }
+    if salt.len() < 8 || expected.len() < 16 { return false }
+    let pw_bytes = std.bytes.of_str(password)
+    let computed = std.crypto.argon2id(
+        pw_bytes.view_of(),
+        salt.view_of(),
+        mem_u64.to_u32(),
+        iters_u64.to_u32(),
+        par_u64.to_u32(),
+        expected.len(),
+    ) catch {
+        _ => return false
+    }
+    std.crypto.ct_eq(computed.view_of(), expected.view_of())
+}
+
+pub struct RateBucket {
+    pub window_start_ms: i64,
+    pub count: u64,
+}
+
+// shortcut: in-memory per-key fixed window, upgrade to distributed store if running multi-instance
+pub struct RateLimiter {
+    pub inner: std.sync.Shared<std.sync.Mutex<Map<str, RateBucket>>>,
+}
+
+pub fn RateLimiter.new() -> RateLimiter {
+    RateLimiter { inner: std.sync.Shared.new_mutex<Map<str, RateBucket>>(Map.new()) }
+}
+
+pub fn RateLimiter.share(rl: RateLimiter) -> RateLimiter {
+    RateLimiter { inner: rl.inner.share() }
+}
+
+pub fn RateLimiter.release(move rl: RateLimiter) {
+    let RateLimiter { inner } = move rl
+    inner.release_mutex()
+}
+
+pub fn RateLimiter.allow(rl: RateLimiter, key: str, now_ms: i64, limit: u64, window_ms: i64) -> bool {
+    rl.inner.with_mutex { mut map =>
+        if map.len() > 2048 {
+            map.clear()
+        }
+        match map.lookup(key) {
+            .Some(b) => {
+                if now_ms - b.window_start_ms >= window_ms {
+                    map.insert(key.clone(), RateBucket { window_start_ms: now_ms, count: 1 })
+                    true
+                } else if b.count < limit {
+                    map.insert(key.clone(), RateBucket { window_start_ms: b.window_start_ms, count: b.count + 1 })
+                    true
+                } else {
+                    false
+                }
+            }
+            .None => {
+                map.insert(key.clone(), RateBucket { window_start_ms: now_ms, count: 1 })
+                true
+            }
+        }
+    }
+}
+
+pub fn parse_ipv4_addr(raw: str) -> u32 {
+    let s = raw.trim()
+    if s.is_empty() || s == "127.0.0.1" || s == "localhost" { return http.LOOPBACK }
+    if s == "0.0.0.0" || s == "*" { return 0u32 }
+    let parts = s.split(".")
+    if parts.len() != 4 { return http.LOOPBACK }
+    let out: u32 = 0
+    for i in 0..4u64 {
+        let oct = std.num.parse_u64(parts[i].trim()) catch { _ => return http.LOOPBACK }
+        if oct > 255 { return http.LOOPBACK }
+        out = (out << 8) | oct.to_u32()
+    }
+    out
+}
+
+pub fn sha256_hex(data: [u8]) -> str {
+    let digest = std.crypto.sha256(data)
+    let out = std.bytes.Bytes.with_capacity(64)
+    for i in 0..32u64 {
+        let b = digest[i]
+        out.push_byte(HEX_TABLE[(b >> 4).to_u64()])
+        out.push_byte(HEX_TABLE[(b & 0x0f).to_u64()])
+    }
+    out.to_str() ?? ""
+}
+
+pub fn sniff_content_type(bytes: [u8], filename: str) -> (str, bool) {
+    if bytes.len() >= 4 && bytes[0] == 0x89u8 && bytes[1] == 0x50u8 && bytes[2] == 0x4Eu8 && bytes[3] == 0x47u8 {
+        return ("image/png", true)
+    }
+    if bytes.len() >= 3 && bytes[0] == 0xFFu8 && bytes[1] == 0xD8u8 && bytes[2] == 0xFFu8 {
+        return ("image/jpeg", true)
+    }
+    let lower = filename.lower()
+    if lower.ends_with(".pdf") { return ("application/pdf", false) }
+    if lower.ends_with(".txt") || lower.ends_with(".md") || lower.ends_with(".blood") || lower.ends_with(".json") || lower.ends_with(".log") {
+        return ("text/plain; charset=utf-8", false)
+    }
+    if lower.ends_with(".zip") { return ("application/zip", false) }
+    ("application/octet-stream", false)
+}

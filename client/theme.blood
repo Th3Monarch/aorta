@@ -1,0 +1,415 @@
+namespace client
+
+// Custom DirectWrite face slots (user range 16..=255).
+pub const FACE_SERIF_TITLE: u8 = 16
+pub const FACE_GEIST_REGULAR: u8 = 17
+pub const FACE_GEIST_MEDIUM: u8 = 18
+pub const FACE_GEIST_SEMIBOLD: u8 = 19
+pub const FACE_GEIST_BOLD: u8 = 20
+pub const FACE_CINZEL_DISPLAY: u8 = 21
+pub const FACE_SERIF_ITALIC: u8 = 22
+pub const FACE_MONO_REG: u8 = 23
+pub const FACE_MONO_SEMI: u8 = 24
+
+pub fn font_of(custom: bool, pt: f32, custom_face: u8, fallback_face: u8) -> ui.Font {
+    ui.Font.sized(pt, if custom { custom_face } else { fallback_face })
+}
+
+pub fn mono_font(custom: bool, pt: f32, bold: bool) -> ui.Font {
+    let custom_face = if bold { FACE_MONO_SEMI } else { FACE_MONO_REG }
+    ui.Font.sized(pt, if custom { custom_face } else { ui.FACE_TABULAR_MONO })
+}
+
+pub fn load_vein_fonts(mut win: ui.Window, dir: str) -> bool needs { ui.WindowHost } {
+    let ok_reg = win.font(FACE_GEIST_REGULAR, "${dir}/geist-regular.ttf", 0u8)
+    let ok_med = win.font(FACE_GEIST_MEDIUM, "${dir}/geist-medium.ttf", 1u8)
+    let ok_semi = win.font(FACE_GEIST_SEMIBOLD, "${dir}/geist-half.ttf", 2u8)
+    let ok_bold = win.font(FACE_GEIST_BOLD, "${dir}/geist-bold.ttf", 3u8)
+    let _ = win.font(FACE_SERIF_TITLE, "${dir}/serif-title.ttf", 0u8)
+    let _ = win.font(FACE_CINZEL_DISPLAY, "${dir}/cinzel-dec-bold.ttf", 3u8)
+    let _ = win.font(FACE_SERIF_ITALIC, "${dir}/serif-italic.ttf", 0u8)
+    let _ = win.font(FACE_MONO_REG, "${dir}/jbmono-regular.ttf", 0u8)
+    let _ = win.font(FACE_MONO_SEMI, "${dir}/jbmono-semibold.ttf", 2u8)
+    ok_reg && ok_med && ok_semi && ok_bold
+}
+
+pub fn load_png_asset(mut win: ui.Window, path: str) -> ui.ImageId needs { std.sys.Fs, ui.WindowHost } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return ui.ImageId.none() }
+    let img = try { image.decode(bytes.view_of(), image.Caps.default())? } catch { _ => return ui.ImageId.none() }
+    win.upload_image(img.pixels.view_of(), img.w.to_u64(), img.h.to_u64())
+}
+
+pub const BG_PRESET_KEYS: [str; 7] = [
+    "vein_hero",
+    "obsidian_silk",
+    "crimson_velvet",
+    "midnight_cathedral",
+    "emerald_eclipse",
+    "amethyst_mist",
+    "ember_horizon",
+]
+
+pub const BG_PRESET_LABELS: [str; 7] = [
+    "Vein Obsidiana",
+    "Seda Obsidiana",
+    "Terciopelo Carmesí",
+    "Catedral Nocturna",
+    "Eclipse Esmeralda",
+    "Niebla Amatista",
+    "Horizonte Brasas",
+]
+
+pub const BG_PRESET_FILES: [str; 7] = [
+    "bg_vein_hero.png",
+    "bg_obsidian_silk.png",
+    "bg_crimson_velvet.png",
+    "bg_midnight_cathedral.png",
+    "bg_emerald_eclipse.png",
+    "bg_amethyst_mist.png",
+    "bg_ember_horizon.png",
+]
+
+pub fn bg_file_for_preset(preset: str) -> str {
+    for i in 0..BG_PRESET_KEYS.len() {
+        if BG_PRESET_KEYS[i] == preset {
+            return BG_PRESET_FILES[i].clone()
+        }
+    }
+    BG_PRESET_FILES[0].clone()
+}
+
+pub fn load_bg_thumbnails(mut win: ui.Window, bg_dir: str) -> Map<str, ui.ImageId> needs { std.sys.Fs, ui.WindowHost } {
+    let out: Map<str, ui.ImageId> = Map.new()
+    let flavor = std.path.host_flavor()
+    for i in 0..BG_PRESET_KEYS.len() {
+        let key = BG_PRESET_KEYS[i]
+        let full = std.path.join_in(flavor, bg_dir, "thumb_${key}.png")
+        let id = load_png_asset(mut win, full)
+        if !id.is_none() {
+            out.insert(key.clone(), id)
+        }
+    }
+    out
+}
+
+pub fn decode_rgba_from_file(path: str) -> Option<(Vec<u8>, u64, u64)> needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return .None }
+    let img = try { image.decode(bytes.view_of(), image.Caps.default())? } catch { _ => return .None }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w == 0 || h == 0 { return .None }
+    // Cap oversized local custom images to 1600px wide for snappy real-time blur/contrast filtering.
+    let max_w: u64 = 1600
+    if w <= max_w {
+        return .Some((img.pixels, w, h))
+    }
+    let nw = max_w
+    let nh = std.num.max<u64>(1, (h * max_w) / w)
+    let out: Vec<u8> = Vec.with_capacity(nw * nh * 4)
+    let src = img.pixels.view_of()
+    for y in 0..nh {
+        let sy = (y * h) / nh
+        for x in 0..nw {
+            let sx = (x * w) / nw
+            let si = (sy * w + sx) * 4
+            out.push(src[si])
+            out.push(src[si + 1])
+            out.push(src[si + 2])
+            out.push(255u8)
+        }
+    }
+    .Some((out, nw, nh))
+}
+
+pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.Fs, ui.WindowHost, VeinImgFxSys } {
+    if s.bg_source_dirty {
+        s.bg_source_dirty = false
+        let flavor = std.path.host_flavor()
+        let path = if !s.prefs.bg_custom_path.trim().is_empty() {
+            s.prefs.bg_custom_path.trim().clone()
+        } else {
+            let bg_dir = std.path.join_in(flavor, s.assets_dir, "backgrounds")
+            std.path.join_in(flavor, bg_dir, bg_file_for_preset(s.prefs.bg_preset))
+        }
+        match decode_rgba_from_file(path) {
+            .Some((pix, w, h)) => {
+                s.bg_raw_pixels = move pix
+                s.bg_raw_w = w
+                s.bg_raw_h = h
+                s.bg_filter_dirty = true
+            }
+            .None => {
+                if !s.prefs.bg_custom_path.trim().is_empty() {
+                    let fb_dir = std.path.join_in(flavor, s.assets_dir, "backgrounds")
+                    let fb = std.path.join_in(flavor, fb_dir, bg_file_for_preset(s.prefs.bg_preset))
+                    if decode_rgba_from_file(fb) is .Some((pix2, w2, h2)) {
+                        s.bg_raw_pixels = move pix2
+                        s.bg_raw_w = w2
+                        s.bg_raw_h = h2
+                        s.bg_filter_dirty = true
+                    }
+                }
+            }
+        }
+    }
+    if s.bg_filter_dirty && s.bg_raw_w > 0 && s.bg_raw_h > 0 && s.bg_raw_pixels.len() == s.bg_raw_w * s.bg_raw_h * 4 {
+        s.bg_filter_dirty = false
+        let total = s.bg_raw_w * s.bg_raw_h * 4
+        let dst = std.bytes.Bytes.with_capacity(total)
+        for _ in 0..total { dst.push_byte(255u8) }
+        let ok = VeinImgFxSys.process(
+            s.bg_raw_pixels.view_of(),
+            mut dst.slice_mut(0, total),
+            s.bg_raw_w.to_i32(),
+            s.bg_raw_h.to_i32(),
+            s.prefs.bg_blur,
+            s.prefs.bg_contrast,
+            s.prefs.bg_brightness,
+            s.prefs.bg_saturation,
+        )
+        if ok != 0 {
+            let prev = s.bg_filtered_tex.raw.to_u64()
+            let raw = ui.WindowHost.image(host_id, prev, dst.view_of(), s.bg_raw_w, s.bg_raw_h).to_u32()
+            if raw != 0u32 {
+                s.bg_filtered_tex = ui.ImageId { raw }
+            }
+        }
+    }
+}
+
+pub fn panel_alpha_scale(s: AppState, base_alpha: f32) -> f32 {
+    let pct = s.prefs.panel_opacity
+    let clamped = if pct < 55 { 55 } else if pct > 100 { 100 } else { pct }
+    let a = base_alpha * (clamped.to_f32() / 100.0)
+    if a < 0.0 { 0.0 } else if a > 1.0 { 1.0 } else { a }
+}
+
+pub const PACK_ASSET_KEYS: [str; 32] = [
+    "a01_dm_backdrop",
+    "a02_sidebar_texture",
+    "a03_members_texture",
+    "a04_rail_texture",
+    "a05_modal_header_art",
+    "a06_composer_glow_bg",
+    "a07_crest_general",
+    "a08_crest_design",
+    "a09_crest_random",
+    "a10_crest_dev",
+    "a11_crest_dm",
+    "a12_crest_voice",
+    "a13_banner_crimson_velvet",
+    "a14_banner_obsidian_glass",
+    "a15_banner_rose_alchemy",
+    "a16_banner_emerald_pulse",
+    "a17_banner_amethyst_vein",
+    "a18_banner_ember_forge",
+    "a19_guild_emblem_citadel",
+    "a20_guild_emblem_forge",
+    "a21_guild_emblem_nexus",
+    "a22_guild_emblem_sanctum",
+    "a23_guild_emblem_pulse",
+    "a24_frame_crimson",
+    "a25_frame_rose",
+    "a26_frame_emerald",
+    "a27_frame_violet",
+    "a28_frame_ember",
+    "a29_badge_founder",
+    "a30_badge_blood",
+    "a31_empty_chat",
+    "a32_empty_audit",
+]
+
+pub fn load_vein_asset_pack(mut win: ui.Window, pack_dir: str) -> Map<str, ui.ImageId> needs { std.sys.Fs, ui.WindowHost } {
+    let out: Map<str, ui.ImageId> = Map.new()
+    let flavor = std.path.host_flavor()
+    for i in 0..PACK_ASSET_KEYS.len() {
+        let key = PACK_ASSET_KEYS[i]
+        let full = std.path.join_in(flavor, pack_dir, "${key}.png")
+        let id = load_png_asset(mut win, full)
+        if !id.is_none() {
+            out.insert(key.clone(), id)
+        }
+    }
+    out
+}
+
+pub fn release_vein_asset_pack(mut win: ui.Window, pack: Map<str, ui.ImageId>) needs { ui.WindowHost } {
+    let keys: Vec<str> = pack.keys()
+    for k in keys {
+        if pack.lookup(k) is .Some(id) {
+            win.release_image(id)
+        }
+    }
+}
+
+// Quadratic white alpha for linear-RGB blending (matches Bloodify's hairline formula).
+pub fn white_line(a: f32) -> ui.Color { ui.Color.from_rgb(0xFFFFFF, a * a) }
+
+// Warm Obsidian-Blood tonal ladder (SerumUI CrimsonNocturne + Vein luxury accents).
+pub fn bg_rail() -> ui.Color { ui.Color.from_rgb(0x070406, 1.0) }
+pub fn bg_sidebar() -> ui.Color { ui.Color.from_rgb(0x0C070A, 1.0) }
+pub fn bg_void() -> ui.Color { ui.Color.from_rgb(0x080507, 1.0) }
+pub fn bg_surface() -> ui.Color { ui.Color.from_rgb(0x150E12, 1.0) }
+pub fn bg_card() -> ui.Color { ui.Color.from_rgb(0x120A0E, 0.86) }
+pub fn bg_card_hover() -> ui.Color { ui.Color.from_rgb(0x1B0F15, 0.92) }
+pub fn bg_elevated() -> ui.Color { ui.Color.from_rgb(0x140C10, 0.97) }
+pub fn bg_composer() -> ui.Color { ui.Color.from_rgb(0x140B0F, 0.95) }
+pub fn bg_hover() -> ui.Color { ui.Color.from_rgb(0x1F151A, 1.0) }
+pub fn bg_active() -> ui.Color { ui.Color.from_rgb(0x2A1820, 1.0) }
+pub fn bg_code() -> ui.Color { ui.Color.from_rgb(0x0F090C, 0.96) }
+pub fn bg_backdrop() -> ui.Color { ui.Color.from_rgb(0x050204, 0.78) }
+
+pub fn divider_line() -> ui.Color { white_line(0.18) }
+pub fn panel_seam() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.11) }
+pub fn border_subtle() -> ui.Color { white_line(0.22) }
+pub fn border_elevated() -> ui.Color { white_line(0.32) }
+pub fn border_glass() -> ui.Color { white_line(0.42) }
+
+pub fn crimson_canopy_top() -> ui.Color { ui.Color.from_rgb(0x1C070F, 0.50) }
+pub fn crimson_canopy_mid() -> ui.Color { ui.Color.from_rgb(0x0B0408, 0.78) }
+pub fn obsidian_panel_bot() -> ui.Color { ui.Color.from_rgb(0x080406, 0.86) }
+
+pub fn accent() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 1.0) }
+pub fn accent_hover() -> ui.Color { ui.Color.from_rgb(0xDE395B, 1.0) }
+pub fn accent_deep() -> ui.Color { ui.Color.from_rgb(0x5E0716, 1.0) }
+pub fn accent_soft() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.18) }
+pub fn accent_border() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.48) }
+
+pub fn rose_pink() -> ui.Color { ui.Color.from_rgb(0xFF8094, 1.0) }
+pub fn bg_active_channel() -> ui.Color { ui.Color.from_rgb(0x382028, 0.92) }
+pub fn rose_gold() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 1.0) }
+pub fn rose_gold_soft() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.16) }
+pub fn rose_gold_border() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.36) }
+pub fn crimson_bright() -> ui.Color { ui.Color.from_rgb(0xFF2D55, 1.0) }
+pub fn crimson_ember() -> ui.Color { ui.Color.from_rgb(0xFF6B4A, 1.0) }
+pub fn crimson_glow_soft() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.24) }
+
+pub fn status_online() -> ui.Color { ui.Color.from_rgb(0x79D8AB, 1.0) }
+pub fn status_online_soft() -> ui.Color { ui.Color.from_rgb(0x192A25, 0.92) }
+pub fn status_idle() -> ui.Color { ui.Color.from_rgb(0xF5B759, 1.0) }
+pub fn status_dnd() -> ui.Color { ui.Color.from_rgb(0xEF4444, 1.0) }
+pub fn status_offline() -> ui.Color { ui.Color.from_rgb(0x6E6C78, 1.0) }
+pub fn status_warn() -> ui.Color { ui.Color.from_rgb(0xF59E0B, 1.0) }
+pub fn status_warn_soft() -> ui.Color { ui.Color.from_rgb(0xF59E0B, 0.16) }
+
+pub fn ink_primary() -> ui.Color { ui.Color.from_rgb(0xF2EFF2, 1.0) }
+pub fn ink_secondary() -> ui.Color { ui.Color.from_rgb(0xC6C1C8, 1.0) }
+pub fn ink_muted() -> ui.Color { ui.Color.from_rgb(0xA8A6B0, 1.0) }
+pub fn ink_code() -> ui.Color { ui.Color.from_rgb(0xF7A8B8, 1.0) }
+pub fn ink_link() -> ui.Color { ui.Color.from_rgb(0x8BB9FE, 1.0) }
+pub fn danger_soft() -> ui.Color { ui.Color.from_rgb(0xEF4444, 0.16) }
+pub fn danger_ink() -> ui.Color { ui.Color.from_rgb(0xFCA5A5, 1.0) }
+
+pub fn glass_rim_composer() -> ui.GlassRim {
+    ui.GlassRim { width: 0.5, glow_spread: 4.0, glow: 0.04, sheen: 0.34, corner: 0.0, wash: 0.0 }
+}
+
+pub fn glass_rim_modal() -> ui.GlassRim {
+    ui.GlassRim { width: 0.6, glow_spread: 6.0, glow: 0.06, sheen: 0.28, corner: 0.0, wash: 0.0 }
+}
+
+pub fn glass_rim_maximal() -> ui.GlassRim {
+    ui.GlassRim { width: 0.75, glow_spread: 7.0, glow: 0.10, sheen: 0.42, corner: 0.12, wash: 0.04 }
+}
+
+pub fn tr_instant() -> ui.Transition { .Curve(motion.INSTANT.enter) }
+pub fn tr_swift() -> ui.Transition { .Curve(motion.SWIFT.enter) }
+pub fn tr_snap() -> ui.Transition { .Curve(motion.SNAP.enter) }
+pub fn tr_glide() -> ui.Transition { .Curve(motion.GLIDE.enter) }
+pub fn tr_morph() -> ui.Transition { .Curve(motion.MORPH.enter) }
+pub fn tr_pop() -> ui.Transition { .Curve(motion.POP.enter) }
+pub fn tr_reflow() -> ui.Transition { .Curve(motion.REFLOW.enter) }
+
+const AVATAR_PALETTE: [u32; 8] = [
+    0x3B232C, 0x263240, 0x253630, 0x3D2E23,
+    0x2F2742, 0x3E2228, 0x22363A, 0x352A3A,
+]
+
+@overflow(wrap)
+pub fn avatar_color_for(name: str) -> ui.Color {
+    let h: u64 = 2166136261
+    for i in 0..name.len() {
+        h = (h ^ name.byte(i).to_u64()) * 16777619
+    }
+    ui.Color.from_rgb(AVATAR_PALETTE[h % 8], 1.0)
+}
+
+priv fn hex_val(b: u8) -> Option<u32> {
+    if b >= '0' && b <= '9' { return .Some((b - '0').to_u32()) }
+    if b >= 'a' && b <= 'f' { return .Some((10 + b - 'a').to_u32()) }
+    if b >= 'A' && b <= 'F' { return .Some((10 + b - 'A').to_u32()) }
+    .None
+}
+
+pub fn parse_hex_color(hex: str) -> Option<ui.Color> {
+    let s = hex.trim()
+    if s.len() != 7 || s.byte(0) != '#' { return .None }
+    let rgb: u32 = 0
+    for i in 1..7u64 {
+        let .Some(d) = hex_val(s.byte(i)) else { return .None }
+        rgb = (rgb << 4) | d
+    }
+    .Some(ui.Color.from_rgb(rgb, 1.0))
+}
+
+pub fn format_bytes(n: i64) -> str {
+    if n < 1024 { return "${n} B" }
+    if n < 1_048_576 {
+        let kb = n / 1024
+        return "${kb} KB"
+    }
+    let mb = n / 1_048_576
+    let tenth = ((n % 1_048_576) * 10) / 1_048_576
+    "${mb}.${tenth} MB"
+}
+
+pub fn format_time_hm(ts_ms: i64) -> str {
+    if ts_ms <= 0 { return "now" }
+    let total_secs = ts_ms / 1000
+    let secs_in_day = total_secs % 86400
+    let h = secs_in_day / 3600
+    let m = (secs_in_day % 3600) / 60
+    let hs = if h < 10 { "0${h}" } else { "${h}" }
+    let ms = if m < 10 { "0${m}" } else { "${m}" }
+    "${hs}:${ms}"
+}
+
+pub fn day_index_utc(ts_ms: i64) -> i64 {
+    if ts_ms <= 0 { return 0 }
+    ts_ms / 86_400_000
+}
+
+pub fn format_time_12h_es(ts_ms: i64) -> str {
+    if ts_ms <= 0 { return "ahora" }
+    let total_secs = ts_ms / 1000
+    let secs_in_day = total_secs % 86400
+    let h24 = secs_in_day / 3600
+    let m = (secs_in_day % 3600) / 60
+    let suffix = if h24 < 12 { "a. m." } else { "p. m." }
+    let h12 = h24 % 12
+    let hd = if h12 == 0 { 12 } else { h12 }
+    let ms = if m < 10 { "0${m}" } else { "${m}" }
+    "${hd}:${ms} ${suffix}"
+}
+
+priv const MONTHS_ES: [str; 12] = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]
+
+pub fn format_date_es(ts_ms: i64) -> str {
+    if ts_ms <= 0 { return "Hoy" }
+    let z = (ts_ms / 86_400_000) + 719468
+    let era = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y0 = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let y = if m <= 2 { y0 + 1 } else { y0 }
+    let m_idx = (m - 1).to_u64()
+    let m_name = if m_idx < 12 { MONTHS_ES[m_idx].clone() } else { "mes" }
+    "${d} de ${m_name} de ${y}"
+}

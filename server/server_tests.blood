@@ -1,0 +1,512 @@
+namespace server
+
+test "argon2id hash and constant-time verify" {
+    provide { std.sys.Random.Live } {
+        let h = hash_password("hunter2-secure!")
+        assert h.starts_with("argon2id$")
+        assert verify_password("hunter2-secure!", h)
+        assert !verify_password("wrong-password", h)
+        assert !verify_password("hunter2-secure!", "")
+        assert !verify_password("hunter2-secure!", "argon2id$$bad")
+    }
+}
+
+test "ipv4 parser and rate limiter enforce bounds" {
+    assert parse_ipv4_addr("") == http.LOOPBACK
+    assert parse_ipv4_addr("127.0.0.1") == http.LOOPBACK
+    assert parse_ipv4_addr("0.0.0.0") == 0u32
+    assert parse_ipv4_addr("10.0.0.5") == ((10u32 << 24) | 5u32)
+    assert parse_ipv4_addr("999.0.0.1") == http.LOOPBACK
+
+    let rl = RateLimiter.new()
+    assert rl.allow("ip:1", 1000, 2, 60_000)
+    assert rl.allow("ip:1", 2000, 2, 60_000)
+    assert !rl.allow("ip:1", 3000, 2, 60_000)
+    assert rl.allow("ip:1", 62_000, 2, 60_000)
+    rl.release()
+}
+
+test "schema migration, auth roles, logout, mod delete, and ban lifecycle" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        // Calling init_schema twice confirms idempotent ALTER TABLE migrations.
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+
+        let pw_a = hash_password("alice-pass-1")
+        let pw_b = hash_password("bob-pass-123")
+        let .Ok(alice) = register_user("alice", pw_a, "tok-alice", 1_700_000_000_100)? else { assert false; return }
+        assert alice.role == "owner"
+
+        let dup = register_user("ALICE", pw_b, "tok-dup", 1_700_000_000_150)?
+        assert dup is .UsernameTaken
+
+        let .Ok(bob) = register_user("bob", pw_b, "tok-bob", 1_700_000_000_200)? else { assert false; return }
+        assert bob.role == "member"
+
+        // Seeded bot has empty password_hash so login must fail.
+        let bot_login = login_user("vein", "anything-123", "tok-bot", 1_700_000_000_210)?
+        assert bot_login is .InvalidCredentials
+
+        let bad_pw = login_user("alice", "wrong-pass", "tok-bad", 1_700_000_000_220)?
+        assert bad_pw is .InvalidCredentials
+
+        let ok_login = login_user("alice", "alice-pass-1", "tok-alice-2", 1_700_000_000_230)?
+        assert ok_login is .Ok { .. }
+
+        let .Some(me) = auth_user("tok-alice")? else { assert false; return }
+        assert me.role == "owner"
+        let snap = load_bootstrap(me, [alice.user_id], [], "vein-test")?
+        let ch_id = snap.channels[0].id
+        let (msg, created_m1) = create_message(ch_id, alice.user_id, "hello **world**", 0, [], "", 1_700_000_000_300)?
+        assert created_m1
+        let (bob_msg, created_m2) = create_message(ch_id, bob.user_id, "bob says hi", msg.id, [], "", 1_700_000_000_310)?
+        assert created_m2
+        assert bob_msg.reply_to_id == msg.id
+        assert bob_msg.reply_author == "alice"
+
+        // Pin & unpin + list pins.
+        let .Ok((_, pinned)) = toggle_pin_message(msg.id, alice.user_id, true)? else { assert false; return }
+        assert pinned.pinned
+        assert list_pinned_messages(ch_id, alice.user_id)?.len() == 2
+
+        // Search & pagination.
+        let hits = search_messages(alice.user_id, "WORLD", 0, 20)?
+        assert hits.len() == 1
+        let (page, has_more) = list_messages(ch_id, alice.user_id, 0, 2)?
+        assert page.len() == 2 && has_more
+        let (older, _) = list_messages(ch_id, alice.user_id, page[0].id, 2)?
+        assert older.len() == 1
+
+        // DM creation & privacy check.
+        let .Some((dm_a, _, created)) = open_or_create_dm(alice.user_id, bob.user_id)? else { assert false; return }
+        assert created && dm_a.kind == "dm"
+        let (dm_msg, _) = create_message(dm_a.id, alice.user_id, "secret dm", 0, [], "", 1_700_000_000_320)?
+        let eve = register_user("eve", pw_b, "tok-eve", 1_700_000_000_330)?
+        let .Ok(eve_u) = eve else { assert false; return }
+        assert !check_channel_access(dm_a.id, eve_u.user_id)?.ok
+        assert search_messages(eve_u.user_id, "secret dm", 0, 10)?.len() == 0
+        assert dm_msg.channel_id == dm_a.id
+
+        // Unread + mark read.
+        assert load_bootstrap(shared.UserInfo { id: bob.user_id, username: "bob" }, [], [], "vein-test")?.channels.len() >= 4
+        mark_channel_read(bob.user_id, dm_a.id, dm_msg.id)?
+
+        // Guild & channel update/delete (last remaining protected).
+        assert (delete_guild(snap.guilds[0].id)?) is .LastRemaining
+        let g2 = create_guild("Second", alice.user_id)?
+        assert (update_guild(g2.guild.id, "Renamed")?) is .Some { .. }
+        assert (delete_channel(g2.channel.id)?.unwrap_or((0, .Missing)).1) is .LastRemaining
+        let c2 = create_channel(g2.guild.id, "extra", "topic", "text")?
+        assert (update_channel(c2.id, "extra-2", "new topic")?) is .Some { .. }
+        assert (delete_channel(c2.id)?.unwrap_or((0, .Missing)).1) is .Ok
+        assert (delete_guild(g2.guild.id)?) is .Ok
+
+        // Member cannot edit or delete owner's message.
+        assert (edit_message(msg.id, bob.user_id, "hacked")?) is .Forbidden
+        assert (delete_message(msg.id, bob.user_id, false)?) is .Forbidden
+
+        // Owner/admin moderator can delete another user's message.
+        assert (delete_message(bob_msg.id, alice.user_id, true)?) is .Ok { .. }
+
+        // Promote bob -> admin, verify, then ban bob (revokes sessions).
+        let .Some(promoted) = set_user_role(bob.user_id, "admin", true)? else { assert false; return }
+        assert promoted.role == "admin"
+        let .Some(banned) = set_user_banned(bob.user_id, true, true)? else { assert false; return }
+        assert banned.banned
+        assert (auth_user("tok-bob")?) is .None
+        assert (login_user("bob", "bob-pass-123", "tok-bob-2", 1_700_000_000_400)?) is .Banned
+
+        // Logout revokes token.
+        revoke_session("tok-alice-2")?
+        assert (auth_user("tok-alice-2")?) is .None
+    }
+}
+
+test "http api enforces register, login, logout, role, ban, and rate limits" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, std.sys.Net.Live, std.sys.Fs.Empty, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+
+        let hub = Hub.new()
+        let ws_ch = std.sync.Channel.new<WsHandOff>(16)
+        let pending = std.sync.Shared.new_mutex<Map<u64, PendingWs>>(Map.new())
+        let rl = RateLimiter.new()
+        let ctx = ServerContext {
+            invite_code: "secret-invite",
+            uploads_dir: "uploads-test-tmp",
+            hub: hub.share(),
+            ws_accept_tx: ws_ch.sink(),
+            pending_ws: pending,
+            rate_limiter: rl,
+        }
+        defer {
+            ctx.release()
+            hub.release()
+            ws_ch.close_drain { move h =>
+                let WsHandOff { user_id: _, username: _, detached } = move h
+                detached.close()
+            }
+        }
+
+        provide { VeinExchange(ctx) } {
+            let srv = http.TestServer.new()?
+
+            assert srv.get("/api/health").status == 200
+            assert srv.get("/api/bootstrap").status == 401
+
+            let bad_inv = srv.call(http.TestReq.post("/api/register").body_json(r#"{"username":"alice","password":"password123","invite_code":"wrong"}"#))
+            assert bad_inv.status == 403
+
+            let r_alice = srv.call(http.TestReq.post("/api/register").body_json(r#"{"username":"alice","password":"password123","invite_code":"secret-invite"}"#))
+            assert r_alice.status == 201
+            let alice = std.json.decode<shared.AuthResponse>(r_alice.body_text()?)?
+            assert alice.role == "owner"
+
+            let dup = srv.call(http.TestReq.post("/api/register").body_json(r#"{"username":"alice","password":"password123","invite_code":"secret-invite"}"#))
+            assert dup.status == 409
+
+            let r_bob = srv.call(http.TestReq.post("/api/register").body_json(r#"{"username":"bob","password":"bobpassword","invite_code":"secret-invite"}"#))
+            assert r_bob.status == 201
+            let bob = std.json.decode<shared.AuthResponse>(r_bob.body_text()?)?
+            assert bob.role == "member"
+
+            let bad_login = srv.call(http.TestReq.post("/api/login").body_json(r#"{"username":"bob","password":"wrong"}"#))
+            assert bad_login.status == 401
+
+            // Member cannot promote roles.
+            let deny_role = srv.call(http.TestReq.patch("/api/members/${bob.user_id}/role").bearer(bob.token).body_json(r#"{"role":"admin"}"#))
+            assert deny_role.status == 403
+
+            // Owner promotes bob -> admin.
+            let ok_role = srv.call(http.TestReq.patch("/api/members/${bob.user_id}/role").bearer(alice.token).body_json(r#"{"role":"admin"}"#))
+            assert ok_role.status == 200
+
+            // Owner bans bob -> bob's session stops working.
+            let ok_ban = srv.call(http.TestReq.post("/api/members/${bob.user_id}/ban").bearer(alice.token).body_json(r#"{"banned":true}"#))
+            assert ok_ban.status == 200
+            let bob_boot = srv.call(http.TestReq.get("/api/bootstrap").bearer(bob.token))
+            assert bob_boot.status == 401
+
+            // Logout revokes alice's token.
+            let out = srv.call(http.TestReq.post("/api/logout").bearer(alice.token))
+            assert out.status == 200
+            assert srv.call(http.TestReq.get("/api/bootstrap").bearer(alice.token)).status == 401
+
+            // Auth rate limit triggers 429 after 12 attempts per client key.
+            let hit_429 = false
+            for _ in 0..14 {
+                let res = srv.call(http.TestReq.post("/api/login").body_json(r#"{"username":"nobody","password":"badpassword"}"#))
+                if res.status == 429 { hit_429 = true; break }
+            }
+            assert hit_429
+        }
+    }
+}
+
+test "sha256, content sniffing, upload db, and profile update" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let digest = sha256_hex(std.bytes.of_str("abc").view_of())
+        assert digest == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+        let png_hdr: [u8; 4] = [0x89u8, 0x50u8, 0x4Eu8, 0x47u8]
+        let (ct, is_img) = sniff_content_type(png_hdr, "pic.bin")
+        assert ct == "image/png" && is_img
+        let (ct2, is_img2) = sniff_content_type(std.bytes.of_str("hi").view_of(), "notes.md")
+        assert ct2 == "text/plain; charset=utf-8" && !is_img2
+
+        let pw = hash_password("alice-pass-1")
+        let .Ok(alice) = register_user("alice", pw, "tok-a", 1_700_000_000_100)? else { assert false; return }
+        let att = insert_upload("up1", digest, alice.user_id, "shot.png", "image/png", 1234, true, 1_700_000_000_200)?
+        assert att.id == "up1" && att.is_image
+        let .Some(rec) = load_upload("up1")? else { assert false; return }
+        assert rec.sha256 == digest
+
+        let ch_id = load_bootstrap(shared.UserInfo { id: alice.user_id, username: "alice" }, [], [], "v")?.channels[0].id
+        let (img_msg, _) = create_message(ch_id, alice.user_id, "", 0, ["up1"], "", 1_700_000_000_300)?
+        assert img_msg.attachments.len() == 1 && img_msg.attachments[0].filename == "shot.png"
+
+        let .Some(prof) = update_user_profile(
+            alice.user_id,
+            "Alicia",
+            "Ella/elle",
+            "dnd",
+            "builder",
+            "shipping",
+            "#E8B4A0",
+            "up1",
+            "up1",
+            "#3B0A18",
+            "crimson",
+            "founder,blood,serum",
+            true,
+        )? else { assert false; return }
+        assert prof.display_name == "Alicia" && prof.pronouns == "Ella/elle" && prof.presence_status == "dnd"
+        assert prof.bio == "builder" && prof.status_text == "shipping" && prof.accent_hex == "#E8B4A0"
+        assert prof.avatar_id == "up1" && prof.banner_id == "up1" && prof.banner_hex == "#3B0A18"
+        assert prof.avatar_frame == "crimson" && prof.badges == "founder,blood,serum"
+    }
+}
+
+test "V03 per-guild memberships isolate roles, bans, bootstrap, search, and uploads" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw = hash_password("pass-word-123")
+        let .Ok(owner) = register_user("owner", pw, "tok-o", 1_700_000_000_100)? else { assert false; return }
+        let .Ok(ana) = register_user("ana", pw, "tok-a", 1_700_000_000_110)? else { assert false; return }
+        let .Ok(peer) = register_user("peer", pw, "tok-p", 1_700_000_000_120)? else { assert false; return }
+
+        let owner_u = shared.UserInfo { id: owner.user_id, username: "owner" }
+        let ana_u = shared.UserInfo { id: ana.user_id, username: "ana" }
+        let snap_o = load_bootstrap(owner_u, [], [], "v")?
+        let guild_a = snap_o.guilds[0].id
+        let ch_a = snap_o.channels[0].id
+        let gb = create_guild("Community B", owner.user_id)?
+        let guild_b = gb.guild.id
+        let ch_b = gb.channel.id
+
+        // Ana is admin in A and member in B.
+        let .Some(gm_a) = set_guild_member_role(guild_a, ana.user_id, "admin")? else { assert false; return }
+        assert gm_a.role == "admin"
+        assert is_guild_mod(guild_a, ana.user_id)?
+        assert !is_guild_mod(guild_b, ana.user_id)?
+        let _ = set_guild_member_role(guild_a, peer.user_id, "admin")?
+
+        let _ = insert_upload("up-a", "deadbeef", owner.user_id, "secret-a.png", "image/png", 100, true, 1_700_000_000_200)?
+        let _ = create_message(ch_a, owner.user_id, "alpha secret", 0, ["up-a"], "", 1_700_000_000_210)?
+        let _ = create_message(ch_b, owner.user_id, "beta secret", 0, [], "", 1_700_000_000_220)?
+
+        // Ban Ana ONLY in guild A.
+        let .Some(banned_a) = set_guild_member_banned(guild_a, ana.user_id, true)? else { assert false; return }
+        assert banned_a.banned
+        assert !check_channel_access(ch_a, ana.user_id)?.ok
+        assert check_channel_access(ch_b, ana.user_id)?.ok
+
+        // Global session stays valid so Ana can still use guild B.
+        assert (auth_user("tok-a")?) is .Some { .. }
+        let snap_ana = load_bootstrap(ana_u, [], [], "v")?
+        assert snap_ana.guilds.len() == 1 && snap_ana.guilds[0].id == guild_b
+
+        // Search excludes guild A, includes guild B; upload attached only to A is denied.
+        let hits = search_messages(ana.user_id, "secret", 0, 20)?
+        assert hits.len() == 1 && hits[0].channel_id == ch_b
+        assert !can_access_upload("up-a", ana.user_id)?
+        assert can_access_upload("up-a", owner.user_id)?
+    }
+}
+
+test "V04 create_message is idempotent per (channel_id, author_id, client_msg_id)" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw = hash_password("pass-word-123")
+        let .Ok(alice) = register_user("alice", pw, "tok-a", 1_700_000_000_100)? else { assert false; return }
+        let ch_id = load_bootstrap(shared.UserInfo { id: alice.user_id, username: "alice" }, [], [], "v")?.channels[0].id
+
+        let (m1, c1) = create_message(ch_id, alice.user_id, "once only", 0, [], "cid-42", 1_700_000_000_200)?
+        let (m2, c2) = create_message(ch_id, alice.user_id, "once only", 0, [], "cid-42", 1_700_000_000_201)?
+        assert c1 && !c2
+        assert m1.id == m2.id
+        assert m1.client_msg_id == "cid-42"
+        let (all, _) = list_messages(ch_id, alice.user_id, 0, 50)?
+        let matches: u64 = 0
+        for m in all { if m.client_msg_id == "cid-42" { matches += 1 } }
+        assert matches == 1
+    }
+}
+
+test "V06 voice channel seeding, hub state, PCM relay, and banned 403" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, std.sys.Net.Live, std.sys.Fs.Empty, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw = hash_password("pass-word-123")
+        let .Ok(alice) = register_user("alice", pw, "tok-a", 1_700_000_000_100)? else { assert false; return }
+        let .Ok(bob) = register_user("bob", pw, "tok-b", 1_700_000_000_110)? else { assert false; return }
+        let snap = load_bootstrap(shared.UserInfo { id: alice.user_id, username: "alice" }, [], [], "v")?
+        let voice_ch: i64 = 0
+        for ch in snap.channels { if ch.kind == "voice" { voice_ch = ch.id; break } }
+        assert voice_ch > 0
+
+        let hub = Hub.new()
+        let ch_a = std.sync.Channel.new<WsOutMsg>(8)
+        let ch_b = std.sync.Channel.new<WsOutMsg>(8)
+        let _ = hub.register(alice.user_id, "alice", ch_a.sink())
+        let _ = hub.register(bob.user_id, "bob", ch_b.sink())
+        let (_, _, joined_a) = hub.voice_join(alice.user_id, "alice", voice_ch, false, false)
+        let (_, _, joined_ab) = hub.voice_join(bob.user_id, "bob", voice_ch, false, false)
+        assert joined_a.len() == 1 && joined_ab.len() == 2
+
+        let .Some((_, upd)) = hub.voice_update_state(alice.user_id, false, false, true) else { assert false; return }
+        assert upd[0].speaking
+
+        let sample_pcm = std.bytes.Bytes.with_capacity(640)
+        for _ in 0..640 { sample_pcm.push_byte(7u8) }
+        hub.relay_voice_pcm(alice.user_id, voice_ch, sample_pcm.view_of())
+        let bob_got: Vec<WsOutMsg> = []
+        let _ = ch_b.drain(mut bob_got)
+        let got_bin = false
+        for msg in bob_got {
+            if msg is .Binary(bin) && bin.len() == 652 { got_bin = true }
+        }
+        assert got_bin
+
+        // Alice receives no echo of her own voice frame.
+        let alice_got: Vec<WsOutMsg> = []
+        let _ = ch_a.drain(mut alice_got)
+        let echo_bin = false
+        for msg in alice_got {
+            if msg is .Binary(_) { echo_bin = true }
+        }
+        assert !echo_bin
+
+        let _ = hub.voice_leave(alice.user_id)
+        assert hub.voice_participants_in(voice_ch).len() == 1
+        ch_a.close_drain { move _ => () }
+        ch_b.close_drain { move _ => () }
+        hub.close_all()
+        hub.release()
+    }
+}
+
+test "servers create voice channel, leave_guild rules, and dm rejects bot/banned" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw = hash_password("pass-word-123")
+        let .Ok(alice) = register_user("alice", pw, "tok-a", 1_700_000_000_100)? else { assert false; return }
+        let .Ok(bob) = register_user("bob", pw, "tok-b", 1_700_000_000_110)? else { assert false; return }
+        let snap = load_bootstrap(shared.UserInfo { id: alice.user_id, username: "alice" }, [], [], "v")?
+        let g1 = snap.guilds[0].id
+
+        // Creating a second guild yields text + voice + owner membership.
+        let g2 = create_guild("Lab 2", alice.user_id)?
+        assert g2.voice_channel is .Some(_)
+        assert g2.membership is .Some(_)
+        assert is_guild_owner(g2.guild.id, alice.user_id)?
+
+        // Sole owner cannot leave Lab 2; non-owner bob can leave Lab 2 and keep g1.
+        assert (leave_guild(g2.guild.id, alice.user_id)?) is .SoleOwner
+        assert (leave_guild(g2.guild.id, bob.user_id)?) is .Ok
+        assert (leave_guild(g1, bob.user_id)?) is .LastGuild
+
+        // DM rejects seeded bot ('vein', id=1) and banned users.
+        let bot_row = sql"SELECT id FROM users WHERE username = 'vein'".query_one<IdRow>()?
+        assert (open_or_create_dm(alice.user_id, bot_row.id)?) is .None
+        let _ = set_user_banned(bob.user_id, true, false)?
+        assert (open_or_create_dm(alice.user_id, bob.user_id)?) is .None
+    }
+}
+
+test "profile banner upload access, quick status, account username, password, and session revocation" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw_a = hash_password("alice-pass-1")
+        let pw_b = hash_password("bob-pass-123")
+        let .Ok(alice) = register_user("alice", pw_a, "tok-a1", 1_700_000_000_100)? else { assert false; return }
+        let .Ok(bob) = register_user("bob", pw_b, "tok-b1", 1_700_000_000_110)? else { assert false; return }
+        let .Ok(_) = login_user("alice", "alice-pass-1", "tok-a2", 1_700_000_000_120)? else { assert false; return }
+
+        // Upload private banner attached to alice's profile -> bob can view it.
+        let _ = insert_upload("bn1", "cafebabe", alice.user_id, "banner.png", "image/png", 500, true, 1_700_000_000_200)?
+        let _ = update_user_profile(alice.user_id, "Monarca", "Él/ellos", "invisible", "bio", "ocupado", "#E0122F", "", "bn1", "#3B0A18", "rose", "founder,blood", true)?
+        assert can_access_upload("bn1", bob.user_id)?
+
+        // Invisible alice appears offline to bob in bootstrap.
+        let snap_bob = load_bootstrap(shared.UserInfo { id: bob.user_id, username: "bob" }, [alice.user_id, bob.user_id], [], "v")?
+        let alice_seen_on = true
+        for m in snap_bob.members {
+            if m.id == alice.user_id { alice_seen_on = m.online }
+        }
+        assert !alice_seen_on
+
+        // Quick status updates presence and/or text.
+        let .Some(qs) = update_quick_status(alice.user_id, "idle", "almuerzo", true, true)? else { assert false; return }
+        assert qs.presence_status == "idle" && qs.status_text == "almuerzo"
+
+        // Account info reflects 2 active sessions.
+        let .Some(info) = load_account_info(alice.user_id)? else { assert false; return }
+        assert info.active_sessions == 2
+
+        // Username update enforces password & uniqueness.
+        assert (update_username(alice.user_id, "m0_narca", "wrong-pw", true)?) is .WrongPassword
+        assert (update_username(alice.user_id, "BOB", "alice-pass-1", true)?) is .UsernameTaken
+        let .Ok(renamed) = update_username(alice.user_id, "m0_narca", "alice-pass-1", true)? else { assert false; return }
+        assert renamed.username == "m0_narca"
+
+        // Change password keeps current token and revokes other sessions.
+        let new_pw_h = hash_password("new-super-pass-9")
+        assert (change_password(alice.user_id, "wrong-pw", new_pw_h, "tok-a1")?) is .WrongPassword
+        let .Ok(rev) = change_password(alice.user_id, "alice-pass-1", new_pw_h, "tok-a1")? else { assert false; return }
+        assert rev.revoked == 1 && rev.active_sessions == 1
+        assert (auth_user("tok-a1")?) is .Some { .. }
+        assert (auth_user("tok-a2")?) is .None
+        assert (login_user("m0_narca", "new-super-pass-9", "tok-a3", 1_700_000_000_300)?) is .Ok { .. }
+    }
+}
+
+test "guild customization, upload access, roles, invites, audit logs, and automod" {
+    provide { std.sys.Clock.Fixed, std.sys.Random.Live, sql.sqlite.Memory } {
+        init_schema()?
+        seed_if_empty(1_700_000_000_000)?
+        let pw = hash_password("pass-word-123")
+        let .Ok(owner) = register_user("owner", pw, "tok-o", 1_700_000_000_100)? else { assert false; return }
+        let .Ok(member) = register_user("member", pw, "tok-m", 1_700_000_000_110)? else { assert false; return }
+        let .Ok(newbie) = register_user("newbie", pw, "tok-n", 1_700_000_000_120)? else { assert false; return }
+        let g = create_guild("Santuario", owner.user_id)?
+        let gid = g.guild.id
+
+        // Guild icon & banner uploads become accessible to guild members.
+        let _ = insert_upload("gico1", "1111", owner.user_id, "icon.png", "image/png", 100, true, 1_700_000_000_150)?
+        let _ = insert_upload("gbn1", "2222", owner.user_id, "banner.png", "image/png", 200, true, 1_700_000_000_160)?
+        let .Some(ug) = update_guild_settings(gid, shared.UpdateGuildRequest {
+            name: "Santuario X",
+            description: "Comunidad oficial",
+            icon_id: "gico1",
+            banner_id: "gbn1",
+            banner_hex: "#7A112E",
+            accent_hex: "#E0122F",
+            tag: "VEIN",
+            tag_hex: "#E8B4A0",
+            automod_words: "spam,estafa",
+            verification_level: "high",
+            update_customization: true,
+        })? else { assert false; return }
+        assert ug.tag == "VEIN" && ug.description == "Comunidad oficial" && ug.verification_level == "high"
+        assert can_access_upload("gico1", member.user_id)?
+        assert can_access_upload("gbn1", member.user_id)?
+        assert guild_automod_words(gid)? == "spam,estafa"
+
+        // Simple rename preserves existing customization.
+        let .Some(rg) = update_guild_settings(gid, shared.UpdateGuildRequest { name: "Santuario Y" })? else { assert false; return }
+        assert rg.name == "Santuario Y" && rg.tag == "VEIN"
+
+        // Custom roles CRUD & assignment.
+        let .Some(role) = create_guild_role(gid, "VIP", "#34D399", false)? else { assert false; return }
+        assert list_guild_roles(gid)?.len() == 1
+        let .Some(gm) = set_guild_member_custom_role(gid, member.user_id, role.id)? else { assert false; return }
+        assert gm.custom_role_id == role.id
+        assert delete_guild_role(gid, role.id)?
+        let .Some(gm2) = user_guild_membership(gid, member.user_id)? else { assert false; return }
+        assert gm2.custom_role_id == 0
+
+        // Per-server invite create -> join -> exhaust -> revoke.
+        let .Some(inv) = create_guild_invite(gid, owner.user_id, "owner", "inv12345", 1, 1_700_000_000_200)? else { assert false; return }
+        assert inv.code == "inv12345"
+        // Remove newbie first so join increments uses.
+        let _ = sql"DELETE FROM guild_members WHERE guild_id = $gid AND user_id = ${newbie.user_id}".exec()?
+        assert (join_guild_by_invite("inv12345", newbie.user_id)?) is .Ok { .. }
+        assert (find_valid_guild_invite("inv12345")?) is .None
+        assert delete_guild_invite(gid, "inv12345")?
+
+        // Audit logs record & filter by actor and action prefix.
+        record_audit_log(gid, owner.user_id, "owner", "guild_update", "Santuario", "Editado", 1_700_000_000_300)
+        record_audit_log(gid, member.user_id, "member", "automod_block", "#general", "spam", 1_700_000_000_310)
+        assert list_audit_logs(gid, 0, "", 20)?.len() == 2
+        assert list_audit_logs(gid, owner.user_id, "", 20)?.len() == 1
+        assert list_audit_logs(gid, 0, "automod", 20)?.len() == 1
+    }
+}

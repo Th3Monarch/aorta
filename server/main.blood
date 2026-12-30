@@ -1,0 +1,90 @@
+namespace server
+
+priv fn read_env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
+    match std.sys.Env.var(name) {
+        .Some(v) if !v.trim().is_empty() => v.trim().clone()
+        _ => fallback.clone()
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let host_str = read_env_or("VEIN_HOST", "127.0.0.1")
+        let bind_addr = parse_ipv4_addr(host_str)
+        let port_str = read_env_or("VEIN_PORT", "8787")
+        let port = std.num.parse_u64(port_str) catch { _ => 8787u64 }
+        let port16: u16 = if port == 0 || port > 65535 { 8787u16 } else { port.to_u16() }
+        let db_path = read_env_or("VEIN_DB", "vein.db")
+        let invite_code = read_env_or("VEIN_INVITE", "vein-dev")
+        let uploads_dir = read_env_or("VEIN_UPLOADS_DIR", "uploads")
+        let _ = try { std.sys.Fs.make_dir_all(uploads_dir)? } catch { _ => () }
+
+        let exit_code: u8 = try {
+            provide { sql.sqlite.Open(db_path, sql.sqlite.OpenOptions {}) } {
+                init_schema()?
+                seed_if_empty(now_ms())?
+
+                let (bound, handle) = http.BoundServer.bind(http.ServerConfig {
+                    addr: bind_addr,
+                    port: port16,
+                    config: http.Config { max_body: shared.MAX_UPLOAD_BYTES },
+                })?
+                let actual_port = handle.port()
+                let _ = try { std.sys.Stdio.write_out("Vein server listening on http://${host_str}:${actual_port} (invite: ${invite_code}, db: ${db_path}, uploads: ${uploads_dir})\n")? } catch { _ => () }
+
+                let hub = Hub.new()
+                let ws_ch = std.sync.Channel.new<WsHandOff>(128)
+                let ws_tx = ws_ch.sink()
+                let pending_ws = std.sync.Shared.new_mutex<Map<u64, PendingWs>>(Map.new())
+                let rate_limiter = RateLimiter.new()
+                let stop = std.sync.Shared.new_atomic<bool>(false)
+
+                let ctx = ServerContext {
+                    invite_code,
+                    uploads_dir,
+                    hub: hub.share(),
+                    ws_accept_tx: ws_tx,
+                    pending_ws,
+                    rate_limiter,
+                }
+
+                let run_ok = true
+                scope {
+                    let ws_task = fork {
+                        let task_hub = hub.share()
+                        let task_stop = stop.share()
+                        run_ws_manager(ws_ch, task_hub, task_stop)
+                        task_hub.release()
+                        task_stop.release_atomic()
+                    }
+                    provide { VeinExchange(ctx), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+                        try {
+                            bound.run()?
+                        } catch {
+                            _ => run_ok = false
+                        }
+                    }
+                    stop.with { a => a.store(true, std.sync.Ordering.Release) }
+                    ws_task.join_ok()
+                }
+
+                ws_ch.close_drain { move h =>
+                    let WsHandOff { user_id: _, username: _, detached } = move h
+                    detached.close()
+                }
+                hub.close_all()
+                ctx.release()
+                hub.release()
+                stop.release_atomic()
+                handle.release()
+                if run_ok { 0u8 } else { 1u8 }
+            }
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("vein-server failed to start or crashed")
+                1u8
+            }
+        }
+        exit_code
+    }
+}

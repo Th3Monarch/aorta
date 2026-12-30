@@ -1,0 +1,610 @@
+namespace client
+
+// SerumUI-inspired maximalist GPU primitives tailored for Vein (Blood v0.0.26).
+
+priv fn dither_bayer4(x: u64, y: u64) -> u64 {
+    match (y % 4u64) * 4u64 + (x % 4u64) {
+        0u64 => 0u64
+        1u64 => 8u64
+        2u64 => 2u64
+        3u64 => 10u64
+        4u64 => 12u64
+        5u64 => 4u64
+        6u64 => 14u64
+        7u64 => 6u64
+        8u64 => 3u64
+        9u64 => 11u64
+        10u64 => 1u64
+        11u64 => 9u64
+        12u64 => 15u64
+        13u64 => 7u64
+        14u64 => 13u64
+        _ => 5u64
+    }
+}
+
+// Traveling dual-color GPU perimeter beam + rose-gold corner bracket accents.
+pub fn draw_border_beam(
+    mut v: ui.View<Msg>,
+    key: str,
+    w: f32,
+    h: f32,
+    accent_a: ui.Color,
+    accent_b: ui.Color,
+    overlay: bool,
+) {
+    let wrap_st = v.style(ui.Style { overlay, blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w, h }) { mut c =>
+            let m: f32 = 1.5
+            let x0: f32 = m
+            let y0: f32 = m
+            let x1: f32 = w - m
+            let y1: f32 = h - m
+            let tl = ui.canvas.Pt.new(x0, y0)
+            let tr = ui.canvas.Pt.new(x1, y0)
+            let br = ui.canvas.Pt.new(x1, y1)
+            let bl = ui.canvas.Pt.new(x0, y1)
+
+            // Subtle base rim around all four edges.
+            let base_st = ui.canvas.StrokeStyle {
+                width: 0.8
+                ink: accent_a.with_alpha(0.26)
+                caps: ui.CAP_ROUND
+            }
+            c.line(tl, tr, base_st)
+            c.line(tr, br, base_st)
+            c.line(br, bl, base_st)
+            c.line(bl, tl, base_st)
+
+            // Primary crimson pulse traveling top & right.
+            let pulse_a = ui.canvas.StrokeStyle {
+                width: 2.2
+                ink: accent_a
+                s0: 0.0
+                s1: 0.38
+                tail_feather_px: 34.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 3_600_000_000u64 }
+            }
+            c.line(tl, tr, pulse_a)
+            c.line(tr, br, pulse_a)
+
+            // Secondary rose-gold pulse traveling bottom & left.
+            let pulse_b = ui.canvas.StrokeStyle {
+                width: 2.0
+                ink: accent_b
+                s0: 0.0
+                s1: 0.38
+                tail_feather_px: 34.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 4_800_000_000u64 }
+            }
+            c.line(br, bl, pulse_b)
+            c.line(bl, tl, pulse_b)
+
+            // Corner L-brackets for luxury editorial framing.
+            let tick: f32 = 12.0
+            let cor_st = ui.canvas.StrokeStyle {
+                width: 1.4
+                ink: rose_gold().with_alpha(0.78)
+                caps: ui.CAP_ROUND
+            }
+            c.line(tl, ui.canvas.Pt.new(x0 + tick, y0), cor_st)
+            c.line(tl, ui.canvas.Pt.new(x0, y0 + tick), cor_st)
+            c.line(tr, ui.canvas.Pt.new(x1 - tick, y0), cor_st)
+            c.line(tr, ui.canvas.Pt.new(x1, y0 + tick), cor_st)
+            c.line(br, ui.canvas.Pt.new(x1 - tick, y1), cor_st)
+            c.line(br, ui.canvas.Pt.new(x1, y1 - tick), cor_st)
+            c.line(bl, ui.canvas.Pt.new(x0 + tick, y1), cor_st)
+            c.line(bl, ui.canvas.Pt.new(x0, y1 - tick), cor_st)
+        }
+    }
+}
+
+// Horizontal hairline with a wide breathing crimson/rose-gold light bar.
+pub fn draw_glow_divider(mut v: ui.View<Msg>, key: str) {
+    let base_st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xC52B4A, 0.24)) })
+    let pass_st = v.style(ui.Style { blocks_input: false })
+    v.stack(key, ui.Box { w: .Fill, h: .Fixed(2.0), align: .Center }) { mut v =>
+        v.decorative()
+        v.rect("${key}_base", ui.Box { w: .Fill, h: .Fixed(0.5), style: base_st })
+        v.row("${key}_glow", ui.Box { w: .Fill, h: .Fixed(2.0), justify: .Center, align: .Center, style: pass_st }) { mut v =>
+            v.decorative()
+            v.canvas_static("${key}_cv", ui.Size { w: 300.0, h: 2.0 }) { mut c =>
+                let st_a = ui.canvas.StrokeStyle {
+                    width: 1.4
+                    ink: crimson_bright().with_alpha(0.42)
+                    s0: 0.0
+                    s1: 1.0
+                    tail_feather_px: 48.0
+                    caps: ui.CAP_ROUND
+                    drift: ui.canvas.Drift.Breathe { period_ns: 3_200_000_000u64, low: 0.40 }
+                }
+                let st_b = ui.canvas.StrokeStyle {
+                    width: 1.0
+                    ink: rose_gold().with_alpha(0.55)
+                    caps: ui.CAP_ROUND
+                    drift: ui.canvas.Drift.Breathe { period_ns: 3_200_000_000u64, low: 0.35 }
+                }
+                c.line(ui.canvas.Pt.new(4.0, 1.0), ui.canvas.Pt.new(296.0, 1.0), st_a)
+                c.line(ui.canvas.Pt.new(86.0, 1.0), ui.canvas.Pt.new(214.0, 1.0), st_b)
+            }
+        }
+    }
+}
+
+// Spinning concentric crimson/rose-gold orbital arcs framing the ruby Vein droplet mark.
+pub fn draw_orbital_ring(mut v: ui.View<Msg>, key: str, outer_size: f32) {
+    let wrap_st = v.style(ui.Style { blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(outer_size), h: .Fixed(outer_size), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w: outer_size, h: outer_size }) { mut c =>
+            let ctr = ui.canvas.Pt.new(outer_size * 0.5, outer_size * 0.5)
+            let r_out = outer_size * 0.47
+            let r_mid = outer_size * 0.43
+
+            let ring_bg = ui.canvas.StrokeStyle {
+                width: 0.8
+                ink: accent().with_alpha(0.24)
+                drift: ui.canvas.Drift.Breathe { period_ns: 2_800_000_000u64, low: 0.25 }
+            }
+            c.arc(ctr, r_out, 0.0, 6.2831853, ring_bg)
+
+            let arc_a = ui.canvas.StrokeStyle {
+                width: 1.9
+                ink: crimson_bright().with_alpha(0.92)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Spin { rad_per_s: 0.85 }
+            }
+            c.arc(ctr, r_out, 0.0, 1.55, arc_a)
+            c.arc(ctr, r_out, 3.14, 4.35, arc_a)
+
+            let arc_b = ui.canvas.StrokeStyle {
+                width: 1.3
+                ink: rose_gold().with_alpha(0.82)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Spin { rad_per_s: -0.55 }
+            }
+            c.arc(ctr, r_mid, 1.2, 2.35, arc_b)
+        }
+    }
+}
+
+// Live arterial heartbeat / ECG polyline with traveling pulse glow.
+pub fn draw_vein_pulse_ecg(mut v: ui.View<Msg>, key: str, w: f32, h: f32, live: bool) {
+    let col = if live { status_online() } else { status_warn() }
+    let glow_col = if live { crimson_bright() } else { status_warn() }
+    let wrap_st = v.style(ui.Style { blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w, h }) { mut c =>
+            let mid = h * 0.56
+            let p0 = ui.canvas.Pt.new(1.0, mid)
+            let p1 = ui.canvas.Pt.new(w * 0.22, mid)
+            let p2 = ui.canvas.Pt.new(w * 0.29, mid - h * 0.18)
+            let p3 = ui.canvas.Pt.new(w * 0.36, mid)
+            let p4 = ui.canvas.Pt.new(w * 0.43, mid + h * 0.18)
+            let p5 = ui.canvas.Pt.new(w * 0.50, mid - h * 0.46)
+            let p6 = ui.canvas.Pt.new(w * 0.57, mid + h * 0.32)
+            let p7 = ui.canvas.Pt.new(w * 0.63, mid)
+            let p8 = ui.canvas.Pt.new(w * 0.72, mid - h * 0.20)
+            let p9 = ui.canvas.Pt.new(w * 0.80, mid)
+            let p10 = ui.canvas.Pt.new(w - 1.0, mid)
+
+            let dim = ui.canvas.StrokeStyle { width: 1.0, ink: glow_col.with_alpha(0.28), caps: ui.CAP_ROUND }
+            c.line(p0, p1, dim)
+            c.line(p1, p2, dim)
+            c.line(p2, p3, dim)
+            c.line(p3, p4, dim)
+            c.line(p4, p5, dim)
+            c.line(p5, p6, dim)
+            c.line(p6, p7, dim)
+            c.line(p7, p8, dim)
+            c.line(p8, p9, dim)
+            c.line(p9, p10, dim)
+
+            let lit = ui.canvas.StrokeStyle {
+                width: 1.7
+                ink: col.with_alpha(0.95)
+                s0: 0.0
+                s1: 0.42
+                tail_feather_px: 18.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 2_200_000_000u64 }
+            }
+            c.line(p0, p1, lit)
+            c.line(p1, p2, lit)
+            c.line(p2, p3, lit)
+            c.line(p3, p4, lit)
+            c.line(p4, p5, lit)
+            c.line(p5, p6, lit)
+            c.line(p6, p7, lit)
+            c.line(p7, p8, lit)
+            c.line(p8, p9, lit)
+            c.line(p9, p10, lit)
+        }
+    }
+}
+
+// Subtle organic arterial tendrils drifting along top-right and bottom-left corners.
+pub fn draw_arterial_overlay(mut v: ui.View<Msg>, key: str, w: f32, h: f32) {
+    let wrap_st = v.style(ui.Style { blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w, h }) { mut c =>
+            let vein_a = ui.canvas.StrokeStyle {
+                width: 1.4
+                ink: crimson_bright().with_alpha(0.32)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Breathe { period_ns: 4_800_000_000u64, low: 0.25 }
+            }
+            let vein_b = ui.canvas.StrokeStyle {
+                width: 1.0
+                ink: rose_gold().with_alpha(0.24)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Breathe { period_ns: 5_400_000_000u64, low: 0.20 }
+            }
+            let pulse = ui.canvas.StrokeStyle {
+                width: 1.8
+                ink: crimson_bright().with_alpha(0.55)
+                s0: 0.0
+                s1: 0.30
+                tail_feather_px: 26.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 6_200_000_000u64 }
+            }
+
+            // Top-right branching filament.
+            let r0 = ui.canvas.Pt.new(w * 0.66, 0.0)
+            let rc1 = ui.canvas.Pt.new(w * 0.78, h * 0.14)
+            let rc2 = ui.canvas.Pt.new(w * 0.88, h * 0.08)
+            let r1 = ui.canvas.Pt.new(w, h * 0.28)
+            c.cubic_bezier(r0, rc1, rc2, r1, vein_a)
+            c.cubic_bezier(r0, rc1, rc2, r1, pulse)
+
+            c.cubic_bezier(
+                ui.canvas.Pt.new(w * 0.76, h * 0.04),
+                ui.canvas.Pt.new(w * 0.84, h * 0.16),
+                ui.canvas.Pt.new(w * 0.92, h * 0.19),
+                ui.canvas.Pt.new(w, h * 0.16),
+                vein_b,
+            )
+
+            // Bottom-left branching filament.
+            let l0 = ui.canvas.Pt.new(0.0, h * 0.72)
+            let lc1 = ui.canvas.Pt.new(w * 0.11, h * 0.84)
+            let lc2 = ui.canvas.Pt.new(w * 0.22, h * 0.86)
+            let l1 = ui.canvas.Pt.new(w * 0.36, h)
+            c.cubic_bezier(l0, lc1, lc2, l1, vein_a)
+
+            c.cubic_bezier(
+                ui.canvas.Pt.new(0.0, h * 0.85),
+                ui.canvas.Pt.new(w * 0.08, h * 0.92),
+                ui.canvas.Pt.new(w * 0.17, h * 0.94),
+                ui.canvas.Pt.new(w * 0.24, h),
+                vein_b,
+            )
+        }
+    }
+}
+
+// Continuous arterial canopy spanning rail -> sidebar -> chat header -> crest -> members.
+pub fn draw_workspace_canopy(mut v: ui.View<Msg>, key: str, w: f32, h: f32) {
+    let ch: f32 = if h < 170.0 { h } else { 170.0 }
+    let wrap_st = v.style(ui.Style { blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(ch), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w, h: ch }) { mut c =>
+            let vein_a = ui.canvas.StrokeStyle {
+                width: 1.3
+                ink: crimson_bright().with_alpha(0.28)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Breathe { period_ns: 5_200_000_000u64, low: 0.35 }
+            }
+            let vein_b = ui.canvas.StrokeStyle {
+                width: 0.9
+                ink: rose_gold().with_alpha(0.20)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Breathe { period_ns: 6_000_000_000u64, low: 0.28 }
+            }
+            let pulse = ui.canvas.StrokeStyle {
+                width: 1.6
+                ink: crimson_bright().with_alpha(0.42)
+                s0: 0.0
+                s1: 0.22
+                tail_feather_px: 38.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 8_400_000_000u64 }
+            }
+
+            // Primary continuous sweep across the entire top band.
+            let a0 = ui.canvas.Pt.new(0.0, ch * 0.18)
+            let ac1 = ui.canvas.Pt.new(w * 0.26, ch * 0.56)
+            let ac2 = ui.canvas.Pt.new(w * 0.54, ch * 0.08)
+            let a1 = ui.canvas.Pt.new(w, ch * 0.42)
+            c.cubic_bezier(a0, ac1, ac2, a1, vein_a)
+            c.cubic_bezier(a0, ac1, ac2, a1, pulse)
+
+            // Secondary rose-gold harmonic thread weaving behind header & crest.
+            c.cubic_bezier(
+                ui.canvas.Pt.new(0.0, ch * 0.52),
+                ui.canvas.Pt.new(w * 0.22, ch * 0.20),
+                ui.canvas.Pt.new(w * 0.62, ch * 0.66),
+                ui.canvas.Pt.new(w, ch * 0.20),
+                vein_b,
+            )
+
+            // Upper-left tendril linking sidebar banner into the chat header.
+            c.cubic_bezier(
+                ui.canvas.Pt.new(w * 0.06, 0.0),
+                ui.canvas.Pt.new(w * 0.19, ch * 0.34),
+                ui.canvas.Pt.new(w * 0.34, ch * 0.44),
+                ui.canvas.Pt.new(w * 0.52, ch * 0.18),
+                vein_a,
+            )
+
+            // Upper-right tendril tying chat crest into the members drawer.
+            c.cubic_bezier(
+                ui.canvas.Pt.new(w * 0.58, ch * 0.14),
+                ui.canvas.Pt.new(w * 0.74, ch * 0.58),
+                ui.canvas.Pt.new(w * 0.88, ch * 0.26),
+                ui.canvas.Pt.new(w, ch * 0.68),
+                vein_b,
+            )
+        }
+    }
+}
+
+// Subtle editorial arterial filigree tucked into channel crest and DM home cards.
+pub fn draw_crest_filigree(mut v: ui.View<Msg>, key: str, w: f32, h: f32, tint: ui.Color) {
+    let wrap_st = v.style(ui.Style { blocks_input: false })
+    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: wrap_st }) { mut v =>
+        v.decorative()
+        v.canvas_static("${key}_cv", ui.Size { w, h }) { mut c =>
+            let st_tint = ui.canvas.StrokeStyle {
+                width: 1.2
+                ink: tint.with_alpha(0.32)
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Breathe { period_ns: 4_600_000_000u64, low: 0.35 }
+            }
+            let st_gold = ui.canvas.StrokeStyle {
+                width: 0.85
+                ink: rose_gold().with_alpha(0.24)
+                caps: ui.CAP_ROUND
+            }
+            let pulse = ui.canvas.StrokeStyle {
+                width: 1.5
+                ink: tint.with_alpha(0.46)
+                s0: 0.0
+                s1: 0.28
+                tail_feather_px: 24.0
+                caps: ui.CAP_ROUND
+                drift: ui.canvas.Drift.Slide { period_ns: 6_800_000_000u64 }
+            }
+
+            // Flowing left-to-right arc entering from the banner edge.
+            let l0 = ui.canvas.Pt.new(0.0, h * 0.82)
+            let lc1 = ui.canvas.Pt.new(w * 0.14, h * 0.28)
+            let lc2 = ui.canvas.Pt.new(w * 0.30, h * 0.12)
+            let l1 = ui.canvas.Pt.new(w * 0.46, h * 0.06)
+            c.cubic_bezier(l0, lc1, lc2, l1, st_tint)
+
+            // Branching right-side filigree framing the badge corner.
+            let r0 = ui.canvas.Pt.new(w * 0.56, 0.0)
+            let rc1 = ui.canvas.Pt.new(w * 0.72, h * 0.72)
+            let rc2 = ui.canvas.Pt.new(w * 0.88, h * 0.24)
+            let r1 = ui.canvas.Pt.new(w, h * 0.88)
+            c.cubic_bezier(r0, rc1, rc2, r1, st_tint)
+            c.cubic_bezier(r0, rc1, rc2, r1, pulse)
+
+            c.cubic_bezier(
+                ui.canvas.Pt.new(w * 0.68, h * 0.04),
+                ui.canvas.Pt.new(w * 0.80, h * 0.48),
+                ui.canvas.Pt.new(w * 0.90, h * 0.54),
+                ui.canvas.Pt.new(w, h * 0.38),
+                st_gold,
+            )
+        }
+    }
+}
+
+// SerumUI Bayer 4x4 ordered dither wave in obsidian/crimson/rose-gold.
+pub fn draw_dither_horizon(mut v: ui.View<Msg>, key: str, cols: u64, rows: u64, tick: u64) {
+    let c = std.num.clamp<u64>(cols, 1u64, 24u64)
+    let r = std.num.clamp<u64>(rows, 1u64, 6u64)
+    let t = (tick % 4096u64).to_f32() * 0.28
+    let cf = c.to_f32()
+    let rf = r.to_f32()
+    let dim_col = ui.Color.from_rgb(0x4D0D1Bu32, 1.0)
+    let mid_col = accent()
+    let hi_col = rose_gold()
+    let off_col = white_line(0.14)
+
+    v.col(key, ui.Box { w: .Hug, h: .Hug, gap: 2.0 }) { mut v =>
+        v.decorative()
+        for y in 0..r {
+            v.row_ix(y, ui.Box { w: .Hug, h: .Fixed(5.0), gap: 2.0 }) { mut v =>
+                v.decorative()
+                for x in 0..c {
+                    let nx = (x.to_f32() + 0.5) / cf
+                    let ny = (y.to_f32() + 0.5) / rf
+                    let dx = (nx - 0.5) * 1.8
+                    let dy = (ny - 1.05) * 1.2
+                    let d2 = dx * dx + dy * dy
+                    let sun = 1.08 / (1.0 + 6.5 * d2)
+                    let wobble = (nx * 10.0 + t * 0.6).sin() * 1.2
+                    let band = 0.5 + 0.5 * (ny * 13.0 - t * 0.9 + wobble).sin()
+                    let raw = sun * (0.78 + 0.48 * band) + band * ny * 0.34
+                    let val = std.num.clamp<f32>(if std.f32.is_finite(raw) { raw } else { 0.0 }, 0.0, 1.0)
+                    let threshold = (dither_bayer4(x, y).to_f32() + 0.5) / 16.0
+                    let col = if val > threshold {
+                        if val > 0.72 {
+                            ui.Color.mix_srgb(mid_col, hi_col, (val - 0.72) / 0.28).with_alpha(0.95)
+                        } else {
+                            ui.Color.mix_srgb(dim_col, mid_col, val / 0.72).with_alpha(0.50 + 0.45 * val)
+                        }
+                    } else {
+                        off_col
+                    }
+                    let dot_sid = v.style(ui.Style { bg: .Some(col), radius: 1.5, blocks_input: false })
+                    v.rect("d_${x}", ui.Box { style: dot_sid, w: .Fixed(5.0), h: .Fixed(5.0) })
+                    v.decorative()
+                }
+            }
+        }
+    }
+}
+
+// SerumUI 5-bar live telemetry equaliser.
+pub fn draw_equaliser(mut v: ui.View<Msg>, key: str, tick: u64, live: bool) {
+    let max_h: f32 = 14.0
+    let t = (tick % 4096u64).to_f32() * 0.55
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(max_h), gap: 2.5, align: .End }) { mut v =>
+        v.decorative()
+        for i in 0..5u64 {
+            let phase = t + i.to_f32() * 1.15
+            let wave = 0.28 + 0.68 * (0.5 + 0.5 * phase.sin())
+            let frac: f32 = if live { wave } else { 0.16 }
+            let bh: f32 = if frac * max_h < 2.5 { 2.5 } else { frac * max_h }
+            let col = if !live {
+                status_warn().with_alpha(0.55)
+            } else if i == 2u64 {
+                status_online()
+            } else {
+                crimson_bright()
+            }
+            let bar_st = v.style(ui.Style { bg: .Some(col), corners: .Capsule, blocks_input: false })
+            v.rect("eq_${i}", ui.Box { w: .Fixed(2.5), h: .Fixed(bh), style: bar_st })
+        }
+    }
+}
+
+// SerumUI monospace keycap chip.
+pub fn draw_kbd(mut v: ui.View<Msg>, key: str, label: str, fonts: bool) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x0D070A, 0.96))
+        border_w: 0.6
+        border: .Some(rose_gold_border())
+        radius: 5.0
+        pad: ui.Insets.xy(6.0, 2.0)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(rose_gold())
+        font: mono_font(fonts, 10.0, true)
+        text_trim: .Cap
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(19.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.text("${key}_t", label, txt_st)
+    }
+}
+
+// SerumUI capsule badge with mono uppercase telemetry feel.
+pub fn draw_serum_badge(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    bg: ui.Color,
+    border: ui.Color,
+    fg: ui.Color,
+    fonts: bool,
+) {
+    let box_st = v.style(ui.Style {
+        bg: .Some(bg)
+        corners: .Capsule
+        border_w: 0.6
+        border: .Some(border)
+        pad: ui.Insets.xy(8.0, 3.0)
+    })
+    let txt_st = v.style(ui.Style {
+        color: .Some(fg)
+        font: mono_font(fonts, 9.5, true)
+        text_trim: .Cap
+    })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(18.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+        v.text("${key}_t", label, txt_st)
+    }
+}
+
+// SerumUI chrome code block with crimson left rail, jewel dots, lang pill, and line numbers.
+pub fn draw_serum_code_block(mut v: ui.View<Msg>, key: str, lang: str, code: str, fonts: bool) {
+    let shell_st = v.style(ui.Style {
+        bg: .Some(bg_code())
+        radius: 10.0
+        corners: .Squircle
+        clip_children: true
+        border_w: 0.6
+        border: .Some(white_line(0.20))
+    })
+    let rail_st = v.style(ui.Style { bg: .Some(crimson_bright()) })
+    let hdr_st = v.style(ui.Style {
+        bg: .Some(ui.Color.from_rgb(0x180F14, 0.98))
+        pad: ui.Insets.xy(12.0, 0.0)
+    })
+    let sep_st = v.style(ui.Style { bg: .Some(white_line(0.16)) })
+    let d1 = v.style(ui.Style { bg: .Some(crimson_bright()), corners: .Circle })
+    let d2 = v.style(ui.Style { bg: .Some(rose_gold()), corners: .Circle })
+    let d3 = v.style(ui.Style { bg: .Some(crimson_ember()), corners: .Circle })
+    let lang_pill = v.style(ui.Style {
+        bg: .Some(accent_soft())
+        corners: .Capsule
+        border_w: 0.5
+        border: .Some(accent_border())
+        pad: ui.Insets.xy(8.0, 2.0)
+    })
+    let lang_t = v.style(ui.Style {
+        color: .Some(rose_gold())
+        font: mono_font(fonts, 9.5, true)
+        text_trim: .Cap
+    })
+    let num_t = v.style(ui.Style {
+        color: .Some(ink_muted())
+        font: mono_font(fonts, 11.0, false)
+    })
+    let code_t = v.style(ui.Style {
+        color: .Some(ink_primary())
+        font: mono_font(fonts, 12.0, false)
+    })
+
+    let shown_lang = if lang.is_empty() { "TEXT" } else { lang.upper() }
+    let lines = code.split("\n")
+    let max_lines: u64 = if lines.len() > 24 { 24 } else { lines.len() }
+
+    v.row(key, ui.Box { w: .Fill, h: .Hug, style: shell_st }) { mut v =>
+        v.rect("${key}_rail", ui.Box { w: .Fixed(2.5), h: .Fill, style: rail_st })
+        v.col("${key}_body", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            v.row("${key}_hdr", ui.Box { w: .Fill, h: .Fixed(30.0), gap: 6.0, align: .Center, style: hdr_st }) { mut v =>
+                v.rect("${key}_d1", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d1 })
+                v.rect("${key}_d2", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d2 })
+                v.rect("${key}_d3", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d3 })
+                v.spacer("${key}_gap", .Fixed(4.0), .Fixed(1.0))
+                v.row("${key}_lp", ui.Box { w: .Hug, h: .Fixed(18.0), align: .Center, justify: .Center, style: lang_pill }) { mut v =>
+                    v.text("${key}_lt", shown_lang, lang_t)
+                }
+                v.space()
+                let copy_st = v.style(ui.Style {
+                    bg: .Some(white_line(0.10))
+                    hover_bg: .Some(bg_active())
+                    radius: 5.0
+                    border_w: 0.5
+                    border: .Some(rose_gold_border())
+                })
+                v.row("${key}_cp", ui.Box { w: .Fixed(24.0), h: .Fixed(20.0), align: .Center, justify: .Center, style: copy_st }) { mut v =>
+                    v.on_click(.CopyText { text: code.clone(), label: "code block" })
+                    draw_icon_copy(mut v, "${key}_cpi", 12.0, rose_gold())
+                }
+            }
+            v.rect("${key}_sep", ui.Box { w: .Fill, h: .Fixed(0.5), style: sep_st })
+            v.col("${key}_lines", ui.Box { w: .Fill, h: .Hug, gap: 2.0, pad: ui.Insets.xy(12.0, 10.0) }) { mut v =>
+                for i in 0..max_lines {
+                    v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
+                        let ln = if i + 1 < 10 { "0${i + 1}" } else { "${i + 1}" }
+                        v.text("${key}_ln", ln, num_t)
+                        v.text("${key}_lc", lines[i], code_t)
+                    }
+                }
+            }
+        }
+    }
+}

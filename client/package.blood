@@ -1,0 +1,45 @@
+Package {
+    name: "client"
+    version: "0.1.0"
+    entry: "client.main"
+    ffi: Ffi {
+        symbols: [
+            "vein_audio_start",
+            "vein_audio_stop",
+            "vein_audio_set_mute",
+            "vein_audio_set_deafen",
+            "vein_audio_poll_mic",
+            "vein_audio_speaking_level",
+            "vein_audio_push_remote",
+            "vein_audio_input_count",
+            "vein_audio_output_count",
+            "vein_audio_input_name",
+            "vein_audio_output_name",
+            "vein_audio_set_devices",
+            "vein_audio_set_config",
+            "vein_audio_start_test",
+            "vein_audio_stop_test",
+            "vein_imgfx_process",
+        ]
+        macos: Link {
+            c_sources: ["vein_audio_posix.c", "vein_imgfx.c"]
+        }
+        linux: Link {
+            c_sources: ["vein_audio_posix.c", "vein_imgfx.c"]
+            libs: ["m"]
+        }
+        windows: Link {
+            c_sources: ["vein_audio.c", "vein_imgfx.c"]
+            libs: ["winmm"]
+        }
+    }
+    deps: [
+        Dep { name: "shared", source: .Path { path: "../shared" } }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "motion", source: .Blood }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "md", source: .Blood }
+        Dep { name: "fuzzy", source: .Blood }
+        Dep { name: "image", source: .Blood }
+    ]
+}

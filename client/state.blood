@@ -1,0 +1,2793 @@
+namespace client
+
+@derive(std.Eq, std.Show)
+pub enum Screen {
+    Onboarding,
+    Workspace,
+}
+
+@derive(std.Eq, std.Show)
+pub enum AuthMode {
+    Login,
+    Register,
+}
+
+@derive(std.Eq, std.Show)
+pub enum SettingsTab {
+    Account,
+    Profile,
+    VoiceAudio,
+    Appearance,
+    Security,
+}
+
+@derive(std.Eq, std.Show)
+pub enum GuildSettingsTab {
+    Profile,
+    Tag,
+    Members,
+    Roles,
+    Invites,
+    AuditLog,
+    Bans,
+    AutoMod,
+}
+
+@derive(std.Eq, std.Show)
+pub enum EmojiTarget {
+    Composer,
+    Reaction(i64),
+}
+
+@derive(std.Eq, std.Show)
+pub struct QuickItem {
+    pub guild_id: i64,
+    pub channel_id: i64,
+    pub is_dm: bool,
+    pub label: str,
+}
+
+@derive(std.Eq, std.Show)
+pub struct TypingEntry {
+    pub channel_id: i64,
+    pub user_id: i64,
+    pub username: str,
+    pub expires_tick: u64,
+}
+
+@derive(std.Eq, std.Show)
+pub enum PendingStatus {
+    Sending,
+    Reconnecting,
+    Failed,
+}
+
+@derive(std.Eq, std.Show)
+pub struct PendingMessage {
+    pub client_msg_id: str,
+    pub channel_id: i64,
+    pub body: str,
+    pub reply_to_id: i64 = 0,
+    pub attachment_ids: Vec<str> = [],
+    pub status: PendingStatus = .Sending,
+    pub error: str = "",
+}
+
+pub struct LoadedGpuImage {
+    pub id: ui.ImageId,
+    pub w: f32,
+    pub h: f32,
+}
+
+pub struct AppState {
+    pub screen: Screen = .Onboarding,
+    pub auth_mode: AuthMode = .Login,
+    pub server_url: str = "http://127.0.0.1:8787",
+    pub join_username: str = "",
+    pub join_password: str = "",
+    pub show_password: bool = false,
+    pub join_invite: str = "vein-dev",
+    pub join_error: str = "",
+    pub join_busy: bool = false,
+
+    pub token: str = "",
+    pub invite_code: str = "",
+    pub me: shared.UserInfo = shared.UserInfo { id: 0, username: "", online: false },
+    pub guilds: Vec<shared.Guild> = [],
+    pub channels: Vec<shared.Channel> = [],
+    pub members: Vec<shared.UserInfo> = [],
+    pub guild_members: Vec<shared.GuildMember> = [],
+    pub guild_roles: Vec<shared.GuildRole> = [],
+    pub voice_states: Vec<shared.VoiceParticipant> = [],
+    pub voice_channel_id: i64 = 0,
+    pub voice_muted: bool = false,
+    pub voice_deafened: bool = false,
+    pub voice_audio_mode: i32 = 0,
+    pub local_speaking: bool = false,
+    pub messages_by_channel: Map<i64, Vec<shared.Message>> = Map.new(),
+    pub has_more_by_channel: Map<i64, bool> = Map.new(),
+    pub drafts_by_channel: Map<i64, str> = Map.new(),
+    pub pending_messages: Vec<PendingMessage> = [],
+    pub next_client_seq: u64 = 1,
+
+    pub dm_mode: bool = false,
+    pub active_guild_id: i64 = 0,
+    pub active_channel_id: i64 = 0,
+    pub last_dm_channel_id: i64 = 0,
+    pub last_text_by_guild: Map<i64, i64> = Map.new(),
+    pub show_members: bool = true,
+    pub ws_connected: bool = false,
+
+    pub draft: str = "",
+    pub editing_message_id: Option<i64> = .None,
+    pub reply_to_id: Option<i64> = .None,
+    pub reacting_message_id: Option<i64> = .None,
+    pub emoji_picker_open: bool = false,
+    pub emoji_target: EmojiTarget = .Composer,
+    pub emoji_category: u64 = 0,
+    pub emoji_query: str = "",
+    pub context_message_id: Option<i64> = .None,
+    pub confirm_delete_msg_id: Option<i64> = .None,
+    pub forward_message_id: Option<i64> = .None,
+    pub typing_users: Vec<TypingEntry> = [],
+    pub last_typing_sent_tick: u64 = 0,
+
+    pub quick_open: bool = false,
+    pub quick_query: str = "",
+    pub quick_selected: u64 = 0,
+
+    pub pins_open: bool = false,
+    pub pinned_messages: Vec<shared.Message> = [],
+
+    pub search_open: bool = false,
+    pub search_query: str = "",
+    pub search_all_channels: bool = false,
+    pub search_results: Vec<shared.SearchHit> = [],
+
+    pub create_guild_open: bool = false,
+    pub create_guild_name: str = "",
+    pub join_guild_code: str = "",
+    pub edit_guild_open: bool = false,
+    pub guild_settings_tab: GuildSettingsTab = .Profile,
+    pub edit_guild_name: str = "",
+    pub edit_guild_desc: str = "",
+    pub edit_guild_icon_id: str = "",
+    pub edit_guild_banner_id: str = "",
+    pub edit_guild_banner_hex: str = "",
+    pub edit_guild_accent_hex: str = "",
+    pub edit_guild_tag: str = "",
+    pub edit_guild_tag_hex: str = "",
+    pub edit_guild_automod: str = "",
+    pub edit_guild_verif: str = "low",
+    pub confirm_delete_guild: bool = false,
+    pub new_role_name: str = "",
+    pub new_role_color: str = "#E8B4A0",
+    pub new_role_is_admin: bool = false,
+    pub guild_invites: Vec<shared.GuildInvite> = [],
+    pub new_invite_max_uses: i64 = 0,
+    pub audit_logs: Vec<shared.AuditLogEntry> = [],
+    pub audit_filter_actor_id: i64 = 0,
+    pub audit_filter_action: str = "",
+
+    pub create_channel_open: bool = false,
+    pub create_channel_name: str = "",
+    pub create_channel_topic: str = "",
+    pub create_channel_kind: str = "text",
+    pub edit_channel_open: bool = false,
+    pub edit_channel_name: str = "",
+    pub edit_channel_topic: str = "",
+
+    pub toast: str = "",
+    pub info_toast: str = "",
+    pub pending_copy: Option<str> = .None,
+    pub loaded_images: Map<str, LoadedGpuImage> = Map.new(),
+    pub requested_images: Map<str, bool> = Map.new(),
+    pub pending_gpu_uploads: Vec<DecodedImage> = [],
+    pub pending_attachments: Vec<shared.Attachment> = [],
+    pub user_popover_open: bool = false,
+    pub popover_status_editing: bool = false,
+    pub popover_status_draft: str = "",
+    pub profile_open: bool = false,
+    pub settings_tab: SettingsTab = .Profile,
+    pub profile_display_name: str = "",
+    pub profile_pronouns: str = "",
+    pub profile_presence: str = "online",
+    pub profile_bio: str = "",
+    pub profile_status: str = "",
+    pub profile_accent: str = "",
+    pub profile_avatar_id: str = "",
+    pub profile_banner_id: str = "",
+    pub profile_banner_hex: str = "",
+    pub profile_avatar_frame: str = "",
+    pub profile_badges: str = "",
+    pub account_active_sessions: i64 = 1,
+    pub account_created_at_ms: i64 = 0,
+    pub acct_editing_username: bool = false,
+    pub acct_new_username: str = "",
+    pub acct_username_pw: str = "",
+    pub acct_cur_pw: str = "",
+    pub acct_new_pw: str = "",
+    pub acct_pw_confirm: str = "",
+    pub inspecting_member_id: Option<i64> = .None,
+    pub polling_started: bool = false,
+    pub fx_tick: u64 = 0,
+    pub poll_count: u64 = 0,
+    pub fonts_loaded: bool = false,
+    pub img_mark: ui.ImageId = ui.ImageId.none(),
+    pub img_glow: ui.ImageId = ui.ImageId.none(),
+    pub img_banner: ui.ImageId = ui.ImageId.none(),
+    pub asset_pack: Map<str, ui.ImageId> = Map.new(),
+    pub prefs: UserPrefs = UserPrefs {},
+    pub audio_inputs: Vec<str> = [],
+    pub audio_outputs: Vec<str> = [],
+    pub mic_test_active: bool = false,
+    pub audio_level: i32 = 0,
+    pub assets_dir: str = "assets",
+    pub bg_thumbs: Map<str, ui.ImageId> = Map.new(),
+    pub bg_raw_pixels: Vec<u8> = [],
+    pub bg_raw_w: u64 = 0,
+    pub bg_raw_h: u64 = 0,
+    pub bg_filtered_tex: ui.ImageId = ui.ImageId.none(),
+    pub bg_source_dirty: bool = false,
+    pub bg_filter_dirty: bool = false,
+}
+
+@derive(Eq)
+pub enum Msg {
+    PollNet,
+    Noop,
+    SetAuthMode(AuthMode),
+    SetServerUrl { value: str },
+    SetJoinUsername { value: str },
+    SetJoinPassword { value: str },
+    ToggleShowPassword,
+    SetJoinInvite { value: str },
+    SubmitAuth,
+    SignOut,
+
+    ToggleDmMode,
+    EnterDmMode,
+    SelectGuild(i64),
+    SelectChannel(i64),
+    OpenDm(i64),
+    LeaveGuild(i64),
+    ToggleMembers,
+    LoadOlderMessages,
+
+    SetDraft { value: str },
+    SubmitDraft,
+    StartEdit(i64),
+    CancelEdit,
+    StartReply(i64),
+    CancelReply,
+    DeleteMessage(i64),
+    TogglePin(i64),
+    OpenPins,
+    ClosePins,
+    ToggleReactionPicker(i64),
+    PickReaction { message_id: i64, idx: u64 },
+    QuickReact { message_id: i64, emoji: str },
+    ToggleExistingReaction { message_id: i64, idx: u64 },
+    OpenComposerEmojiPicker,
+    OpenReactionEmojiPicker(i64),
+    CloseEmojiPicker,
+    SetEmojiCategory(u64),
+    SetEmojiQuery { value: str },
+    ChooseEmoji(str),
+    OpenMessageMenu(i64),
+    CloseMessageMenu,
+    RequestDeleteMessage(i64),
+    CancelDeleteMessage,
+    ConfirmDeleteMessage(i64),
+    OpenForwardMessage(i64),
+    CloseForwardMessage,
+    ConfirmForwardToChannel(i64),
+
+    OpenQuickSwitcher,
+    CloseQuickSwitcher,
+    SetQuickQuery { value: str },
+    QuickMove(i64),
+    QuickConfirm,
+    QuickJump { guild_id: i64, channel_id: i64, is_dm: bool },
+
+    OpenSearch,
+    CloseSearch,
+    SetSearchQuery { value: str },
+    ToggleSearchScope,
+    SubmitSearch,
+    JumpToSearchHit { guild_id: i64, channel_id: i64, is_dm: bool },
+
+    CopyText { text: str, label: str },
+
+    OpenCreateGuild,
+    CloseCreateGuild,
+    SetCreateGuildName { value: str },
+    SetJoinGuildCode { value: str },
+    SubmitCreateGuild,
+    SubmitJoinInvite,
+
+    OpenEditGuild,
+    CloseEditGuild,
+    SelectGuildSettingsTab(GuildSettingsTab),
+    SetEditGuildName { value: str },
+    SetEditGuildDesc { value: str },
+    PickGuildIcon,
+    ClearGuildIcon,
+    SetEditGuildIconPreset(str),
+    PickGuildBanner,
+    ClearGuildBanner,
+    SetEditGuildBannerPreset(str),
+    SetEditGuildBannerHex { value: str },
+    SetEditGuildAccentHex { value: str },
+    SetEditGuildTag { value: str },
+    SetEditGuildTagHex { value: str },
+    SetEditGuildAutomod { value: str },
+    SetEditGuildVerif(str),
+    SubmitEditGuild,
+    RequestDeleteGuild,
+    CancelDeleteGuild,
+    SubmitDeleteGuild,
+
+    SetNewRoleName { value: str },
+    SetNewRoleColor { value: str },
+    ToggleNewRoleAdmin,
+    SubmitCreateGuildRole,
+    DeleteGuildRole(i64),
+    AssignCustomRole { user_id: i64, role_id: i64 },
+
+    SetNewInviteMaxUses(i64),
+    SubmitCreateInvite,
+    DeleteInvite(str),
+
+    SetAuditFilterActor(i64),
+    SetAuditFilterAction(str),
+    RefreshAuditLogs,
+
+    OpenCreateChannel,
+    CloseCreateChannel,
+    SetCreateChannelName { value: str },
+    SetCreateChannelTopic { value: str },
+    SetCreateChannelKind(str),
+    SubmitCreateChannel,
+
+    JoinVoice(i64),
+    LeaveVoice,
+    ToggleVoiceMute,
+    ToggleVoiceDeafen,
+
+    OpenMemberCard(i64),
+    CloseMemberCard,
+
+    OpenEditChannel,
+    CloseEditChannel,
+    SetEditChannelName { value: str },
+    SetEditChannelTopic { value: str },
+    SubmitEditChannel,
+    SubmitDeleteChannel,
+
+    ToggleMemberAdmin(i64),
+    ToggleMemberBan(i64),
+
+    PickAttachment,
+    RemovePendingAttachment(u64),
+    DownloadAttachment { upload_id: str, filename: str },
+    RetryPending(str),
+    DiscardPending(str),
+
+    ToggleUserPopover,
+    CloseUserPopover,
+    StartPopoverStatusEdit,
+    CancelPopoverStatusEdit,
+    SetPopoverStatusDraft { value: str },
+    SavePopoverStatus,
+    ClearPopoverStatus,
+    QuickSetPresence(str),
+
+    OpenProfile,
+    OpenSettings(SettingsTab),
+    SelectSettingsTab(SettingsTab),
+    CloseProfile,
+    SetProfileDisplayName { value: str },
+    SetProfilePronouns { value: str },
+    SetProfilePresence(str),
+    SetProfileBio { value: str },
+    SetProfileStatus { value: str },
+    SetProfileAccent { value: str },
+    PickAvatar,
+    ClearAvatar,
+    PickBanner,
+    ClearBanner,
+    SetProfileBannerPreset(str),
+    SetProfileBannerHex { value: str },
+    SetProfileAvatarFrame(str),
+    ToggleProfileBadge(str),
+    SubmitProfile,
+
+    ToggleEditUsername,
+    SetAcctNewUsername { value: str },
+    SetAcctUsernamePw { value: str },
+    SubmitUpdateUsername,
+    SetAcctCurPw { value: str },
+    SetAcctNewPw { value: str },
+    SetAcctPwConfirm { value: str },
+    SubmitChangePassword,
+    RevokeOtherSessions,
+
+    RefreshAudioDevices,
+    SetAudioInputDevice(i32),
+    SetAudioOutputDevice(i32),
+    SetAudioInputGain(i32),
+    SetAudioOutputVol(i32),
+    SetAudioVadThresh(i32),
+    ToggleMicTest,
+
+    SetBgPreset(str),
+    PickAppBackground,
+    ClearCustomBackground,
+    SetBgBlur(i32),
+    SetBgContrast(i32),
+    SetBgBrightness(i32),
+    SetBgSaturation(i32),
+    SetBgScrimDim(i32),
+    SetPanelOpacity(i32),
+    ToggleShowCanopy,
+    ResetAppearance,
+
+    EscapeKey,
+    DismissToast,
+    DismissInfoToast,
+}
+
+pub fn quick_items(s: AppState) -> Vec<QuickItem> {
+    let lines: Vec<str> = []
+    let all: Vec<QuickItem> = []
+    for ch in s.channels {
+        if ch.kind == "voice" { continue }
+        let is_dm = ch.kind == "dm"
+        let label = if is_dm {
+            "@${ch.name} (DM)"
+        } else {
+            let gname = guild_name_of(s, ch.guild_id)
+            "${gname} / #${ch.name}"
+        }
+        lines.push(label.clone())
+        all.push(QuickItem { guild_id: ch.guild_id, channel_id: ch.id, is_dm, label })
+    }
+    if s.quick_query.trim().is_empty() {
+        return all
+    }
+    let m = fuzzy.Matcher.new(.Smart)
+    let ranked = m.rank_lines(s.quick_query.trim(), lines.view_of(), 12, .Fuzzy)
+    let out: Vec<QuickItem> = []
+    for r in ranked {
+        if r.index < all.len() {
+            out.push(all[r.index].clone())
+        }
+    }
+    out
+}
+
+pub fn active_guild(s: AppState) -> Option<shared.Guild> {
+    for g in s.guilds {
+        if g.id == s.active_guild_id { return .Some(g.clone()) }
+    }
+    .None
+}
+
+pub fn guild_roles_for(s: AppState, guild_id: i64) -> Vec<shared.GuildRole> {
+    let out: Vec<shared.GuildRole> = []
+    for r in s.guild_roles {
+        if r.guild_id == guild_id { out.push(r.clone()) }
+    }
+    out
+}
+
+pub fn custom_role_id_of(s: AppState, guild_id: i64, user_id: i64) -> i64 {
+    for gm in s.guild_members {
+        if gm.guild_id == guild_id && gm.user_id == user_id {
+            return gm.custom_role_id
+        }
+    }
+    0
+}
+
+pub fn custom_role_of(s: AppState, guild_id: i64, user_id: i64) -> Option<shared.GuildRole> {
+    let rid = custom_role_id_of(s, guild_id, user_id)
+    if rid <= 0 { return .None }
+    for r in s.guild_roles {
+        if r.guild_id == guild_id && r.id == rid { return .Some(r.clone()) }
+    }
+    .None
+}
+
+priv fn sync_guild_drafts(mut s: AppState) {
+    match active_guild(s) {
+        .Some(g) => {
+            s.edit_guild_name = g.name.clone()
+            s.edit_guild_desc = g.description.clone()
+            s.edit_guild_icon_id = g.icon_id.clone()
+            s.edit_guild_banner_id = g.banner_id.clone()
+            s.edit_guild_banner_hex = g.banner_hex.clone()
+            s.edit_guild_accent_hex = g.accent_hex.clone()
+            s.edit_guild_tag = g.tag.clone()
+            s.edit_guild_tag_hex = g.tag_hex.clone()
+            s.edit_guild_automod = g.automod_words.clone()
+            s.edit_guild_verif = shared.normalize_verification_level(g.verification_level)
+        }
+        .None => ()
+    }
+    s.confirm_delete_guild = false
+}
+
+pub fn guild_name_of(s: AppState, guild_id: i64) -> str {
+    for g in s.guilds {
+        if g.id == guild_id { return g.name.clone() }
+    }
+    "Server"
+}
+
+pub fn channel_name_of(s: AppState, channel_id: i64) -> str {
+    for ch in s.channels {
+        if ch.id == channel_id { return ch.name.clone() }
+    }
+    "voz"
+}
+
+pub fn voice_participants_for(s: AppState, channel_id: i64) -> Vec<shared.VoiceParticipant> {
+    let out: Vec<shared.VoiceParticipant> = []
+    for vp in s.voice_states {
+        if vp.channel_id == channel_id {
+            out.push(vp.clone())
+        }
+    }
+    out
+}
+
+pub fn user_voice_state(s: AppState, user_id: i64) -> Option<shared.VoiceParticipant> {
+    for vp in s.voice_states {
+        if vp.user_id == user_id {
+            return .Some(vp.clone())
+        }
+    }
+    .None
+}
+
+pub fn guild_role_of(s: AppState, guild_id: i64, user_id: i64) -> str {
+    for gm in s.guild_members {
+        if gm.guild_id == guild_id && gm.user_id == user_id {
+            return gm.role.clone()
+        }
+    }
+    if s.guild_members.len() == 0 {
+        for m in s.members {
+            if m.id == user_id { return m.role.clone() }
+        }
+    }
+    "member"
+}
+
+pub fn guild_banned_of(s: AppState, guild_id: i64, user_id: i64) -> bool {
+    for gm in s.guild_members {
+        if gm.guild_id == guild_id && gm.user_id == user_id {
+            return gm.banned
+        }
+    }
+    if s.guild_members.len() == 0 {
+        for m in s.members {
+            if m.id == user_id { return m.banned }
+        }
+    }
+    false
+}
+
+pub fn is_mod_in_active_guild(s: AppState) -> bool {
+    if s.active_guild_id <= 0 { return false }
+    if guild_banned_of(s, s.active_guild_id, s.me.id) { return false }
+    let r = guild_role_of(s, s.active_guild_id, s.me.id)
+    r == "owner" || r == "admin"
+}
+
+pub fn is_owner_in_active_guild(s: AppState) -> bool {
+    if s.active_guild_id <= 0 { return false }
+    if guild_banned_of(s, s.active_guild_id, s.me.id) { return false }
+    guild_role_of(s, s.active_guild_id, s.me.id) == "owner"
+}
+
+pub fn first_text_channel_for_guild(s: AppState, guild_id: i64) -> i64 {
+    if guild_id <= 0 { return 0 }
+    if s.last_text_by_guild.lookup(guild_id) is .Some(last_id) {
+        for ch in s.channels {
+            if ch.id == last_id && ch.kind == "text" && ch.guild_id == guild_id {
+                return last_id
+            }
+        }
+    }
+    for ch in s.channels {
+        if ch.kind == "text" && ch.guild_id == guild_id {
+            return ch.id
+        }
+    }
+    0
+}
+
+pub fn first_dm_channel(s: AppState) -> i64 {
+    if s.last_dm_channel_id > 0 {
+        for ch in s.channels {
+            if ch.id == s.last_dm_channel_id && ch.kind == "dm" {
+                return ch.id
+            }
+        }
+    }
+    for ch in s.channels {
+        if ch.kind == "dm" {
+            return ch.id
+        }
+    }
+    0
+}
+
+pub fn switch_active_channel(mut s: AppState, new_ch_id: i64) {
+    if s.active_channel_id > 0 && s.editing_message_id is .None {
+        s.drafts_by_channel.insert(s.active_channel_id, s.draft.clone())
+    }
+    if new_ch_id > 0 {
+        for ch in s.channels {
+            if ch.id == new_ch_id {
+                if ch.kind == "dm" {
+                    s.last_dm_channel_id = new_ch_id
+                } else if ch.kind == "text" {
+                    s.last_text_by_guild.insert(ch.guild_id, new_ch_id)
+                }
+                break
+            }
+        }
+    }
+    s.active_channel_id = new_ch_id
+    s.editing_message_id = .None
+    s.reply_to_id = .None
+    s.reacting_message_id = .None
+    s.draft = if new_ch_id > 0 {
+        match s.drafts_by_channel.lookup(new_ch_id) {
+            .Some(d) => d
+            .None => ""
+        }
+    } else {
+        ""
+    }
+}
+
+priv fn remove_pending_by_cid(mut s: AppState, cid: str) {
+    if cid.is_empty() { return }
+    let kept: Vec<PendingMessage> = []
+    for p in s.pending_messages {
+        if p.client_msg_id != cid {
+            kept.push(p.clone())
+        }
+    }
+    s.pending_messages = move kept
+}
+
+pub fn active_channel(s: AppState) -> Option<shared.Channel> {
+    for ch in s.channels {
+        if ch.id == s.active_channel_id { return .Some(ch.clone()) }
+    }
+    .None
+}
+
+pub fn active_messages(s: AppState) -> Vec<shared.Message> {
+    match s.messages_by_channel.lookup(s.active_channel_id) {
+        .Some(v) => v
+        .None => []
+    }
+}
+
+pub fn dm_unread_total(s: AppState) -> i64 {
+    let total: i64 = 0
+    for ch in s.channels {
+        if ch.kind == "dm" { total += ch.unread }
+    }
+    total
+}
+
+pub fn guild_unread_total(s: AppState, guild_id: i64) -> i64 {
+    let total: i64 = 0
+    for ch in s.channels {
+        if ch.kind != "dm" && ch.guild_id == guild_id { total += ch.unread }
+    }
+    total
+}
+
+pub fn active_typing_label(s: AppState) -> str {
+    let names: Vec<str> = []
+    for t in s.typing_users {
+        if t.channel_id == s.active_channel_id && t.user_id != s.me.id {
+            names.push(t.username.clone())
+        }
+    }
+    if names.len() == 0 { return "" }
+    if names.len() == 1 { return "${names[0]} está escribiendo..." }
+    if names.len() == 2 { return "${names[0]} y ${names[1]} están escribiendo..." }
+    "${names[0]} y otros están escribiendo..."
+}
+
+priv fn clear_channel_unread(mut s: AppState, channel_id: i64) {
+    for i in 0..s.channels.len() {
+        if s.channels[i].id == channel_id {
+            s.channels[i].unread = 0
+        }
+    }
+}
+
+priv fn latest_msg_id(s: AppState, channel_id: i64) -> i64 {
+    match s.messages_by_channel.lookup(channel_id) {
+        .Some(v) if v.len() > 0 => v[v.len() - 1].id
+        _ => 0
+    }
+}
+
+priv fn oldest_msg_id(s: AppState, channel_id: i64) -> i64 {
+    match s.messages_by_channel.lookup(channel_id) {
+        .Some(v) if v.len() > 0 => v[0].id
+        _ => 0
+    }
+}
+
+priv fn upsert_message(mut s: AppState, move msg: shared.Message) {
+    let ch_id = msg.channel_id
+    if !msg.client_msg_id.is_empty() {
+        remove_pending_by_cid(mut s, msg.client_msg_id)
+    }
+    let list: Vec<shared.Message> = match s.messages_by_channel.lookup(ch_id) {
+        .Some(v) => v
+        .None => []
+    }
+    let replaced = false
+    for i in 0..list.len() {
+        let same_id = list[i].id == msg.id
+        let same_cid = !msg.client_msg_id.is_empty() && list[i].client_msg_id == msg.client_msg_id
+        if same_id || same_cid {
+            list[i] = msg.clone()
+            replaced = true
+            break
+        }
+    }
+    if !replaced {
+        list.push(move msg)
+    }
+    s.messages_by_channel.insert(ch_id, move list)
+}
+
+priv fn upsert_channel(mut s: AppState, move ch: shared.Channel) {
+    for i in 0..s.channels.len() {
+        if s.channels[i].id == ch.id {
+            let prev_unread = s.channels[i].unread
+            s.channels[i] = ch.clone()
+            if ch.unread == 0 && s.channels[i].id != s.active_channel_id {
+                s.channels[i].unread = prev_unread
+            }
+            return
+        }
+    }
+    s.channels.push(move ch)
+}
+
+priv fn remove_typing(mut s: AppState, channel_id: i64, user_id: i64) {
+    let kept: Vec<TypingEntry> = []
+    for t in s.typing_users {
+        if !(t.channel_id == channel_id && t.user_id == user_id) {
+            kept.push(t.clone())
+        }
+    }
+    s.typing_users = move kept
+}
+
+priv fn request_image_if_needed(mut s: AppState, upload_id: str, cmd_tx: std.sync.Sink<NetCmd>) {
+    if upload_id.is_empty() || upload_id.starts_with("pack:") { return }
+    if s.loaded_images.lookup(upload_id) is .Some(_) { return }
+    if s.requested_images.lookup(upload_id) is .Some(_) { return }
+    s.requested_images.insert(upload_id.clone(), true)
+    let _ = cmd_tx.try_send(NetCmd.FetchImage { upload_id: upload_id.clone() })
+}
+
+priv fn sync_profile_drafts(mut s: AppState) {
+    s.profile_display_name = s.me.display_name.clone()
+    s.profile_pronouns = s.me.pronouns.clone()
+    s.profile_presence = shared.normalize_presence(s.me.presence_status)
+    s.profile_bio = s.me.bio.clone()
+    s.profile_status = s.me.status_text.clone()
+    s.profile_accent = s.me.accent_hex.clone()
+    s.profile_avatar_id = s.me.avatar_id.clone()
+    s.profile_banner_id = s.me.banner_id.clone()
+    s.profile_banner_hex = s.me.banner_hex.clone()
+    s.profile_avatar_frame = shared.normalize_avatar_frame(s.me.avatar_frame)
+    s.profile_badges = shared.sanitize_badges(s.me.badges)
+}
+
+pub fn profile_has_unsaved_changes(s: AppState) -> bool {
+    if s.profile_display_name.trim() != s.me.display_name.trim() { return true }
+    if s.profile_pronouns.trim() != s.me.pronouns.trim() { return true }
+    if shared.normalize_presence(s.profile_presence) != shared.normalize_presence(s.me.presence_status) { return true }
+    if s.profile_bio.trim() != s.me.bio.trim() { return true }
+    if s.profile_status.trim() != s.me.status_text.trim() { return true }
+    if s.profile_accent.trim().upper() != s.me.accent_hex.trim().upper() { return true }
+    if s.profile_avatar_id.trim() != s.me.avatar_id.trim() { return true }
+    if s.profile_banner_id.trim() != s.me.banner_id.trim() { return true }
+    if s.profile_banner_hex.trim().upper() != s.me.banner_hex.trim().upper() { return true }
+    if shared.normalize_avatar_frame(s.profile_avatar_frame) != shared.normalize_avatar_frame(s.me.avatar_frame) { return true }
+    if shared.sanitize_badges(s.profile_badges) != shared.sanitize_badges(s.me.badges) { return true }
+    false
+}
+
+pub fn guild_has_unsaved_changes(s: AppState) -> bool {
+    let .Some(g) = active_guild(s) else { return false }
+    if s.edit_guild_name.trim() != g.name.trim() { return true }
+    if s.edit_guild_desc.trim() != g.description.trim() { return true }
+    if s.edit_guild_icon_id.trim() != g.icon_id.trim() { return true }
+    if s.edit_guild_banner_id.trim() != g.banner_id.trim() { return true }
+    if s.edit_guild_banner_hex.trim().upper() != g.banner_hex.trim().upper() { return true }
+    if s.edit_guild_accent_hex.trim().upper() != g.accent_hex.trim().upper() { return true }
+    if s.edit_guild_tag.trim().upper() != g.tag.trim().upper() { return true }
+    if s.edit_guild_tag_hex.trim().upper() != g.tag_hex.trim().upper() { return true }
+    if shared.sanitize_automod_words(s.edit_guild_automod) != shared.sanitize_automod_words(g.automod_words) { return true }
+    if shared.normalize_verification_level(s.edit_guild_verif) != shared.normalize_verification_level(g.verification_level) { return true }
+    false
+}
+
+priv fn queue_missing_images(mut s: AppState, cmd_tx: std.sync.Sink<NetCmd>) {
+    let ids: Vec<str> = []
+    if !s.me.avatar_id.is_empty() { ids.push(s.me.avatar_id.clone()) }
+    if !s.me.banner_id.is_empty() { ids.push(s.me.banner_id.clone()) }
+    if !s.profile_avatar_id.is_empty() { ids.push(s.profile_avatar_id.clone()) }
+    if !s.profile_banner_id.is_empty() { ids.push(s.profile_banner_id.clone()) }
+    if !s.edit_guild_icon_id.is_empty() { ids.push(s.edit_guild_icon_id.clone()) }
+    if !s.edit_guild_banner_id.is_empty() { ids.push(s.edit_guild_banner_id.clone()) }
+    for g in s.guilds {
+        if !g.icon_id.is_empty() { ids.push(g.icon_id.clone()) }
+        if !g.banner_id.is_empty() { ids.push(g.banner_id.clone()) }
+    }
+    for m in s.members {
+        if !m.avatar_id.is_empty() { ids.push(m.avatar_id.clone()) }
+        if !m.banner_id.is_empty() { ids.push(m.banner_id.clone()) }
+    }
+    for msg in active_messages(s) {
+        for att in msg.attachments {
+            if att.is_image { ids.push(att.id.clone()) }
+        }
+    }
+    for id in ids {
+        request_image_if_needed(mut s, id, cmd_tx)
+    }
+}
+
+pub fn apply_server_event(mut s: AppState, move ev: shared.ServerEvent) {
+    if ev.kind == "message_created" {
+        if ev.message is .Some(msg) {
+            let ch_id = msg.channel_id
+            let author_id = msg.author_id
+            remove_typing(mut s, ch_id, author_id)
+            let already = false
+            if s.messages_by_channel.lookup(ch_id) is .Some(existing) {
+                for em in existing {
+                    let same_cid = !msg.client_msg_id.is_empty() && em.client_msg_id == msg.client_msg_id
+                    if em.id == msg.id || same_cid { already = true; break }
+                }
+            }
+            upsert_message(mut s, move msg)
+            if !already && ch_id != s.active_channel_id && author_id != s.me.id {
+                for i in 0..s.channels.len() {
+                    if s.channels[i].id == ch_id {
+                        s.channels[i].unread += 1
+                    }
+                }
+            }
+        }
+        return
+    }
+    if ev.kind == "message_updated" {
+        if ev.message is .Some(msg) {
+            // Keep pinned modal list in sync when open.
+            if s.pins_open && msg.channel_id == s.active_channel_id {
+                let kept: Vec<shared.Message> = []
+                let found = false
+                for p in s.pinned_messages {
+                    if p.id == msg.id {
+                        found = true
+                        if msg.pinned { kept.push(msg.clone()) }
+                    } else {
+                        kept.push(p.clone())
+                    }
+                }
+                if !found && msg.pinned { kept.push(msg.clone()) }
+                s.pinned_messages = move kept
+            }
+            upsert_message(mut s, move msg)
+        }
+        return
+    }
+    if ev.kind == "message_deleted" {
+        if s.messages_by_channel.lookup(ev.channel_id) is .Some(list) {
+            let kept: Vec<shared.Message> = []
+            for m in list {
+                if m.id != ev.message_id { kept.push(m.clone()) }
+            }
+            s.messages_by_channel.insert(ev.channel_id, move kept)
+        }
+        if s.pins_open {
+            let kp: Vec<shared.Message> = []
+            for p in s.pinned_messages {
+                if p.id != ev.message_id { kp.push(p.clone()) }
+            }
+            s.pinned_messages = move kp
+        }
+        return
+    }
+    if ev.kind == "typing" {
+        if ev.user_id != s.me.id && ev.channel_id > 0 {
+            remove_typing(mut s, ev.channel_id, ev.user_id)
+            s.typing_users.push(TypingEntry {
+                channel_id: ev.channel_id,
+                user_id: ev.user_id,
+                username: ev.username.clone(),
+                expires_tick: s.fx_tick + 32,
+            })
+        }
+        return
+    }
+    if ev.kind == "reaction_toggled" {
+        if s.messages_by_channel.lookup(ev.channel_id) is .Some(list) {
+            for i in 0..list.len() {
+                if list[i].id == ev.message_id {
+                    let is_me = ev.user_id == s.me.id
+                    let found = false
+                    let updated: Vec<shared.ReactionSummary> = []
+                    for r in list[i].reactions {
+                        if r.emoji == ev.emoji {
+                            found = true
+                            if ev.count > 0 {
+                                updated.push(shared.ReactionSummary {
+                                    emoji: r.emoji.clone(),
+                                    count: ev.count,
+                                    reacted_by_me: if is_me { ev.active } else { r.reacted_by_me },
+                                })
+                            }
+                        } else {
+                            updated.push(r.clone())
+                        }
+                    }
+                    if !found && ev.count > 0 {
+                        updated.push(shared.ReactionSummary {
+                            emoji: ev.emoji.clone(),
+                            count: ev.count,
+                            reacted_by_me: is_me && ev.active,
+                        })
+                    }
+                    list[i].reactions = move updated
+                    break
+                }
+            }
+            s.messages_by_channel.insert(ev.channel_id, move list)
+        }
+        return
+    }
+    if ev.kind == "presence_changed" {
+        let found = false
+        for i in 0..s.members.len() {
+            if s.members[i].id == ev.user_id {
+                s.members[i].online = ev.online
+                found = true
+                break
+            }
+        }
+        if !found && !ev.username.is_empty() {
+            s.members.push(shared.UserInfo {
+                id: ev.user_id,
+                username: ev.username.clone(),
+                online: ev.online,
+            })
+        }
+        return
+    }
+    if ev.kind == "guild_created" {
+        if ev.guild is .Some(g) {
+            let exists = false
+            for old in s.guilds { if old.id == g.id { exists = true } }
+            if !exists { s.guilds.push(g.clone()) }
+        }
+        if ev.channel is .Some(ch) {
+            upsert_channel(mut s, move ch)
+        }
+        return
+    }
+    if ev.kind == "guild_updated" {
+        if ev.guild is .Some(g) {
+            for i in 0..s.guilds.len() {
+                if s.guilds[i].id == g.id { s.guilds[i] = g.clone() }
+            }
+        }
+        return
+    }
+    if ev.kind == "guild_deleted" {
+        let kg: Vec<shared.Guild> = []
+        for g in s.guilds { if g.id != ev.guild_id { kg.push(g.clone()) } }
+        s.guilds = move kg
+        let kc: Vec<shared.Channel> = []
+        for ch in s.channels { if ch.guild_id != ev.guild_id || ch.kind == "dm" { kc.push(ch.clone()) } }
+        s.channels = move kc
+        let kr: Vec<shared.GuildRole> = []
+        for r in s.guild_roles { if r.guild_id != ev.guild_id { kr.push(r.clone()) } }
+        s.guild_roles = move kr
+        if s.active_guild_id == ev.guild_id {
+            s.edit_guild_open = false
+            s.active_guild_id = if s.guilds.len() > 0 { s.guilds[0].id } else { 0 }
+            if !s.dm_mode {
+                let next_cid = first_text_channel_for_guild(s, s.active_guild_id)
+                switch_active_channel(mut s, next_cid)
+            }
+        }
+        return
+    }
+    if ev.kind == "guild_role_created" {
+        if ev.guild_role is .Some(role) {
+            let found = false
+            for i in 0..s.guild_roles.len() {
+                if s.guild_roles[i].id == role.id {
+                    s.guild_roles[i] = role.clone()
+                    found = true
+                    break
+                }
+            }
+            if !found { s.guild_roles.push(role) }
+        }
+        return
+    }
+    if ev.kind == "guild_role_deleted" {
+        let kept: Vec<shared.GuildRole> = []
+        for r in s.guild_roles {
+            if r.id != ev.role_id { kept.push(r.clone()) }
+        }
+        s.guild_roles = move kept
+        for i in 0..s.guild_members.len() {
+            if s.guild_members[i].guild_id == ev.guild_id && s.guild_members[i].custom_role_id == ev.role_id {
+                s.guild_members[i].custom_role_id = 0
+            }
+        }
+        return
+    }
+    if ev.kind == "channel_created" || ev.kind == "channel_updated" {
+        if ev.channel is .Some(ch) {
+            upsert_channel(mut s, move ch)
+        }
+        return
+    }
+    if ev.kind == "channel_deleted" {
+        let kc: Vec<shared.Channel> = []
+        for ch in s.channels { if ch.id != ev.channel_id { kc.push(ch.clone()) } }
+        s.channels = move kc
+        if s.active_channel_id == ev.channel_id {
+            let next_cid = if s.dm_mode { first_dm_channel(s) } else { first_text_channel_for_guild(s, s.active_guild_id) }
+            switch_active_channel(mut s, next_cid)
+        }
+        return
+    }
+    if ev.kind == "member_updated" {
+        if ev.member is .Some(mem) {
+            if mem.id == s.me.id {
+                s.me.username = mem.username.clone()
+                s.me.role = mem.role.clone()
+                s.me.banned = mem.banned
+                s.me.online = true
+                s.me.display_name = mem.display_name.clone()
+                s.me.pronouns = mem.pronouns.clone()
+                s.me.presence_status = shared.normalize_presence(mem.presence_status)
+                s.me.bio = mem.bio.clone()
+                s.me.status_text = mem.status_text.clone()
+                s.me.accent_hex = mem.accent_hex.clone()
+                s.me.avatar_id = mem.avatar_id.clone()
+                s.me.banner_id = mem.banner_id.clone()
+                s.me.banner_hex = mem.banner_hex.clone()
+                s.me.avatar_frame = shared.normalize_avatar_frame(mem.avatar_frame)
+                s.me.badges = shared.sanitize_badges(mem.badges)
+            }
+            let found = false
+            for i in 0..s.members.len() {
+                if s.members[i].id == mem.id {
+                    let keep_on = if mem.id == s.me.id { true } else { mem.online }
+                    s.members[i] = mem.clone()
+                    s.members[i].online = keep_on
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                s.members.push(mem.clone())
+            }
+        }
+        return
+    }
+    if ev.kind == "voice_state" {
+        let kept: Vec<shared.VoiceParticipant> = []
+        for vp in s.voice_states {
+            if vp.channel_id != ev.channel_id {
+                kept.push(vp.clone())
+            }
+        }
+        for vp in ev.voice_participants {
+            kept.push(vp.clone())
+        }
+        s.voice_states = move kept
+        return
+    }
+    if ev.kind == "guild_member_updated" {
+        if ev.guild_member is .Some(gm) {
+            let found = false
+            for i in 0..s.guild_members.len() {
+                if s.guild_members[i].guild_id == gm.guild_id && s.guild_members[i].user_id == gm.user_id {
+                    s.guild_members[i] = gm.clone()
+                    found = true
+                    break
+                }
+            }
+            if !found {
+                s.guild_members.push(gm.clone())
+            }
+            if gm.user_id == s.me.id && gm.banned {
+                let kg: Vec<shared.Guild> = []
+                for g in s.guilds { if g.id != gm.guild_id { kg.push(g.clone()) } }
+                s.guilds = move kg
+                let kc: Vec<shared.Channel> = []
+                for ch in s.channels { if ch.guild_id != gm.guild_id || ch.kind == "dm" { kc.push(ch.clone()) } }
+                s.channels = move kc
+                if s.active_guild_id == gm.guild_id {
+                    s.active_guild_id = if s.guilds.len() > 0 { s.guilds[0].id } else { 0 }
+                    if !s.dm_mode {
+                        let next_cid = first_text_channel_for_guild(s, s.active_guild_id)
+                        switch_active_channel(mut s, next_cid)
+                    }
+                }
+                s.toast = "Acceso revocado a este servidor"
+            }
+        }
+    }
+}
+
+pub fn apply_net_event(mut s: AppState, move ev: NetEvent, cmd_tx: std.sync.Sink<NetCmd>) {
+    match move ev {
+        .Joined { session } => {
+            s.server_url = session.server_url
+            s.token = session.token
+            s.me = shared.UserInfo { id: session.user_id, username: session.username, online: true, role: session.role }
+            s.join_password = ""
+            s.join_error = ""
+            s.join_busy = false
+        }
+        .Bootstrapped { data } => {
+            s.me = data.me
+            s.guilds = data.guilds
+            s.channels = data.channels
+            s.members = data.members
+            s.guild_members = data.guild_members
+            s.guild_roles = data.guild_roles
+            s.voice_states = data.voice_states
+            s.invite_code = data.invite_code
+            if s.guilds.len() > 0 && s.active_guild_id == 0 {
+                s.active_guild_id = s.guilds[0].id
+            }
+            if s.channels.len() > 0 && s.active_channel_id == 0 {
+                for ch in s.channels {
+                    if ch.kind == "text" {
+                        s.active_channel_id = ch.id
+                        break
+                    }
+                }
+            }
+            s.screen = .Workspace
+            s.join_busy = false
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .MessagesLoaded { channel_id, messages, prepend, has_more } => {
+            s.has_more_by_channel.insert(channel_id, has_more)
+            if prepend {
+                let merged: Vec<shared.Message> = []
+                for m in messages { merged.push(m.clone()) }
+                if s.messages_by_channel.lookup(channel_id) is .Some(old) {
+                    for om in old {
+                        let dup = false
+                        for nm in merged { if nm.id == om.id { dup = true; break } }
+                        if !dup { merged.push(om.clone()) }
+                    }
+                }
+                s.messages_by_channel.insert(channel_id, move merged)
+            } else {
+                s.messages_by_channel.insert(channel_id, move messages)
+                if channel_id == s.active_channel_id {
+                    clear_channel_unread(mut s, channel_id)
+                    let last_id = latest_msg_id(s, channel_id)
+                    if last_id > 0 {
+                        let _ = cmd_tx.try_send(NetCmd.MarkRead { channel_id, last_message_id: last_id })
+                    }
+                }
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .PinsLoaded { channel_id: _, messages } => {
+            s.pinned_messages = move messages
+        }
+        .DmOpened { channel } => {
+            let cid = channel.id
+            upsert_channel(mut s, move channel)
+            s.dm_mode = true
+            s.inspecting_member_id = .None
+            s.last_dm_channel_id = cid
+            switch_active_channel(mut s, cid)
+            clear_channel_unread(mut s, cid)
+            let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: cid, before_id: 0 })
+        }
+        .GuildCreated { data } => {
+            let gid = data.guild.id
+            let gname = data.guild.name.clone()
+            let ch_id = data.channel.id
+            let g_exists = false
+            for old in s.guilds { if old.id == gid { g_exists = true; break } }
+            if !g_exists { s.guilds.push(data.guild) }
+            upsert_channel(mut s, data.channel)
+            if data.voice_channel is .Some(vch) {
+                upsert_channel(mut s, vch)
+            }
+            if data.membership is .Some(gm) {
+                let m_found = false
+                for i in 0..s.guild_members.len() {
+                    if s.guild_members[i].guild_id == gm.guild_id && s.guild_members[i].user_id == gm.user_id {
+                        s.guild_members[i] = gm.clone()
+                        m_found = true
+                        break
+                    }
+                }
+                if !m_found { s.guild_members.push(gm) }
+            }
+            s.dm_mode = false
+            s.active_guild_id = gid
+            switch_active_channel(mut s, ch_id)
+            s.info_toast = "Servidor creado: ${gname}"
+            let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: ch_id, before_id: 0 })
+        }
+        .GuildJoined { data } => {
+            let gid = data.guild.id
+            let gname = data.guild.name.clone()
+            let g_exists = false
+            for old in s.guilds { if old.id == gid { g_exists = true; break } }
+            if !g_exists { s.guilds.push(data.guild) }
+            let first_cid: i64 = 0
+            for ch in data.channels {
+                if first_cid == 0 && ch.kind == "text" { first_cid = ch.id }
+                upsert_channel(mut s, ch.clone())
+            }
+            let m_found = false
+            for i in 0..s.guild_members.len() {
+                if s.guild_members[i].guild_id == data.membership.guild_id && s.guild_members[i].user_id == data.membership.user_id {
+                    s.guild_members[i] = data.membership.clone()
+                    m_found = true
+                    break
+                }
+            }
+            if !m_found { s.guild_members.push(data.membership) }
+            s.dm_mode = false
+            s.active_guild_id = gid
+            switch_active_channel(mut s, first_cid)
+            s.info_toast = "Te uniste a ${gname}"
+            let _ = cmd_tx.try_send(NetCmd.LoadGuildRoles { guild_id: gid })
+            if first_cid > 0 {
+                let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: first_cid, before_id: 0 })
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .GuildRolesLoaded { guild_id, roles } => {
+            let kept: Vec<shared.GuildRole> = []
+            for r in s.guild_roles {
+                if r.guild_id != guild_id { kept.push(r.clone()) }
+            }
+            for r in roles { kept.push(r.clone()) }
+            s.guild_roles = move kept
+        }
+        .GuildInvitesLoaded { guild_id, invites } => {
+            if guild_id == s.active_guild_id {
+                s.guild_invites = move invites
+            }
+        }
+        .AuditLogsLoaded { guild_id, entries } => {
+            if guild_id == s.active_guild_id {
+                s.audit_logs = move entries
+            }
+        }
+        .GuildLeft { guild_id } => {
+            let kg: Vec<shared.Guild> = []
+            for g in s.guilds { if g.id != guild_id { kg.push(g.clone()) } }
+            s.guilds = move kg
+            let kc: Vec<shared.Channel> = []
+            for ch in s.channels { if ch.guild_id != guild_id || ch.kind == "dm" { kc.push(ch.clone()) } }
+            s.channels = move kc
+            if s.active_guild_id == guild_id {
+                s.active_guild_id = if s.guilds.len() > 0 { s.guilds[0].id } else { 0 }
+                if s.active_guild_id > 0 {
+                    let next_cid = first_text_channel_for_guild(s, s.active_guild_id)
+                    switch_active_channel(mut s, next_cid)
+                    if next_cid > 0 {
+                        let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: next_cid, before_id: 0 })
+                    }
+                } else {
+                    s.dm_mode = true
+                    let dm_cid = first_dm_channel(s)
+                    switch_active_channel(mut s, dm_cid)
+                }
+            }
+            s.info_toast = "Saliste del servidor"
+        }
+        .SearchResults { results } => {
+            s.search_results = move results
+        }
+        .MessageCreated { message } => {
+            let cid = message.channel_id
+            let mid = message.id
+            upsert_message(mut s, move message)
+            if cid == s.active_channel_id {
+                clear_channel_unread(mut s, cid)
+                let _ = cmd_tx.try_send(NetCmd.MarkRead { channel_id: cid, last_message_id: mid })
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .SendFailed { client_msg_id, retryable, message } => {
+            for i in 0..s.pending_messages.len() {
+                if s.pending_messages[i].client_msg_id == client_msg_id {
+                    s.pending_messages[i].status = if !s.ws_connected && retryable { .Reconnecting } else { .Failed }
+                    s.pending_messages[i].error = message.clone()
+                    break
+                }
+            }
+        }
+        .MessageUpdated { message } => {
+            upsert_message(mut s, move message)
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .ServerEvent { event } => {
+            let is_new_active = event.kind == "message_created" && event.channel_id == s.active_channel_id
+            let mid = event.message_id
+            apply_server_event(mut s, move event)
+            if is_new_active && mid > 0 {
+                clear_channel_unread(mut s, s.active_channel_id)
+                let _ = cmd_tx.try_send(NetCmd.MarkRead { channel_id: s.active_channel_id, last_message_id: mid })
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .Uploaded { target, attachment } => {
+            match target {
+                .Attachment => {
+                    if s.pending_attachments.len() < 4 {
+                        s.pending_attachments.push(attachment)
+                        s.info_toast = "Attached file — press Enter to send"
+                    }
+                }
+                .Avatar => {
+                    s.profile_avatar_id = attachment.id.clone()
+                    s.info_toast = "Avatar subido — guarda los cambios para aplicar"
+                }
+                .Banner => {
+                    s.profile_banner_id = attachment.id.clone()
+                    s.profile_banner_hex = ""
+                    s.info_toast = "Banner subido — guarda los cambios para aplicar"
+                }
+                .GuildIcon => {
+                    s.edit_guild_icon_id = attachment.id.clone()
+                    s.info_toast = "Ícono subido — guarda el servidor para aplicar"
+                }
+                .GuildBanner => {
+                    s.edit_guild_banner_id = attachment.id.clone()
+                    s.edit_guild_banner_hex = ""
+                    s.info_toast = "Banner del servidor subido — guarda para aplicar"
+                }
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .ImageDecoded { img } => {
+            s.pending_gpu_uploads.push(move img)
+        }
+        .ProfileUpdated { me } => {
+            let keep_me = me.clone()
+            keep_me.online = true
+            s.me = keep_me.clone()
+            let found = false
+            for i in 0..s.members.len() {
+                if s.members[i].id == keep_me.id {
+                    s.members[i] = keep_me.clone()
+                    found = true
+                    break
+                }
+            }
+            if !found { s.members.push(keep_me) }
+            if !s.profile_open {
+                s.profile_display_name = me.display_name.clone()
+                s.profile_pronouns = me.pronouns.clone()
+                s.profile_presence = shared.normalize_presence(me.presence_status)
+                s.profile_bio = me.bio.clone()
+                s.profile_status = me.status_text.clone()
+                s.profile_accent = me.accent_hex.clone()
+                s.profile_avatar_id = me.avatar_id.clone()
+                s.profile_banner_id = me.banner_id.clone()
+                s.profile_banner_hex = me.banner_hex.clone()
+                s.profile_avatar_frame = shared.normalize_avatar_frame(me.avatar_frame)
+                s.profile_badges = shared.sanitize_badges(me.badges)
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .GuildUpdated { guild } => {
+            let found = false
+            for i in 0..s.guilds.len() {
+                if s.guilds[i].id == guild.id {
+                    s.guilds[i] = guild.clone()
+                    found = true
+                    break
+                }
+            }
+            if !found { s.guilds.push(guild.clone()) }
+            if !s.edit_guild_open && s.active_guild_id == guild.id {
+                sync_guild_drafts(mut s)
+            }
+            queue_missing_images(mut s, cmd_tx)
+        }
+        .ChannelUpdated { channel } => {
+            upsert_channel(mut s, move channel)
+        }
+        .AccountInfoLoaded { info } => {
+            s.account_active_sessions = info.active_sessions
+            s.account_created_at_ms = info.created_at_ms
+        }
+        .UsernameUpdated { me } => {
+            s.me.username = me.username.clone()
+            for i in 0..s.members.len() {
+                if s.members[i].id == me.id {
+                    s.members[i].username = me.username.clone()
+                    break
+                }
+            }
+            s.acct_editing_username = false
+            s.acct_new_username = ""
+            s.acct_username_pw = ""
+        }
+        .SessionsUpdated { active_sessions, message } => {
+            s.account_active_sessions = active_sessions
+            s.acct_cur_pw = ""
+            s.acct_new_pw = ""
+            s.acct_pw_confirm = ""
+            s.info_toast = message
+        }
+        .VoiceJoined { channel_id, audio_mode } => {
+            s.voice_channel_id = channel_id
+            s.voice_audio_mode = audio_mode
+        }
+        .VoiceLeft => {
+            s.voice_channel_id = 0
+            s.local_speaking = false
+        }
+        .LocalSpeaking { speaking } => {
+            s.local_speaking = speaking
+        }
+        .AudioDevicesLoaded { inputs, outputs } => {
+            s.audio_inputs = move inputs
+            s.audio_outputs = move outputs
+        }
+        .AudioLevel { level } => {
+            s.audio_level = level
+        }
+        .MicTestState { active, audio_mode: _ } => {
+            s.mic_test_active = active
+            if !active { s.audio_level = 0 }
+        }
+        .AppBackgroundPicked { path } => {
+            s.prefs.bg_custom_path = path
+            s.bg_source_dirty = true
+            s.bg_filter_dirty = true
+            s.info_toast = "Fondo personalizado aplicado"
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .WsStatus { connected } => {
+            let was_down = !s.ws_connected
+            s.ws_connected = connected
+            if connected && was_down {
+                for i in 0..s.pending_messages.len() {
+                    if s.pending_messages[i].status is .Reconnecting {
+                        s.pending_messages[i].status = .Sending
+                        s.pending_messages[i].error = ""
+                        let p = s.pending_messages[i].clone()
+                        let _ = cmd_tx.try_send(NetCmd.SendMessage {
+                            channel_id: p.channel_id,
+                            body: p.body,
+                            reply_to_id: p.reply_to_id,
+                            attachment_ids: p.attachment_ids,
+                            client_msg_id: p.client_msg_id,
+                        })
+                    }
+                }
+            }
+        }
+        .JoinError { message } => {
+            s.join_error = message
+            s.join_busy = false
+            s.screen = .Onboarding
+        }
+        .ToastError { message } => s.toast = message
+        .ToastInfo { message } => s.info_toast = message
+    }
+}
+
+pub fn handle_msg(
+    mut s: AppState,
+    move msg: Msg,
+    mut cmds: ui.Cmds<Msg>,
+    cmd_tx: std.sync.Sink<NetCmd>,
+    ev_rx: std.sync.Channel<NetEvent>,
+) {
+    if !s.polling_started {
+        s.polling_started = true
+        cmds.after(std.time.millis(30), .PollNet)
+    }
+
+    match move msg {
+        .PollNet => {
+            s.poll_count += 1
+            if s.poll_count % 4 == 0 {
+                s.fx_tick += 1
+                if s.typing_users.len() > 0 {
+                    let keep_t: Vec<TypingEntry> = []
+                    for t in s.typing_users {
+                        if t.expires_tick > s.fx_tick { keep_t.push(t.clone()) }
+                    }
+                    s.typing_users = move keep_t
+                }
+            }
+            let drained: Vec<NetEvent> = []
+            let _ = ev_rx.drain(mut drained)
+            drained.drain_with { move nev =>
+                apply_net_event(mut s, move nev, cmd_tx)
+            }
+            cmds.after(std.time.millis(30), .PollNet)
+        }
+        .Noop => ()
+        .SetAuthMode(mode) => {
+            s.auth_mode = mode
+            s.join_error = ""
+        }
+        .SetServerUrl { value } => {
+            if shared.parse_invite_bundle(value) is .Some((u, code)) {
+                s.server_url = u
+                s.join_invite = code
+            } else {
+                s.server_url = value
+            }
+        }
+        .SetJoinUsername { value } => s.join_username = value
+        .SetJoinPassword { value } => s.join_password = value
+        .ToggleShowPassword => s.show_password = !s.show_password
+        .SetJoinInvite { value } => {
+            if shared.parse_invite_bundle(value) is .Some((u, code)) {
+                s.server_url = u
+                s.join_invite = code
+            } else {
+                s.join_invite = value
+            }
+        }
+        .SubmitAuth => {
+            if s.join_busy { return }
+            let clean_user = shared.validate_username(s.join_username) catch {
+                shared.BadInput { reason } => { s.join_error = reason; return }
+            }
+            match s.auth_mode {
+                .Register => {
+                    let clean_pw = shared.validate_password(s.join_password) catch {
+                        shared.BadInput { reason } => { s.join_error = reason; return }
+                    }
+                    if s.join_invite.trim().is_empty() {
+                        s.join_error = "invite code is required"
+                        return
+                    }
+                    s.join_busy = true
+                    s.join_error = ""
+                    let _ = cmd_tx.try_send(NetCmd.Register {
+                        server_url: s.server_url.clone(),
+                        username: clean_user,
+                        password: clean_pw,
+                        invite_code: s.join_invite.trim().clone(),
+                    })
+                }
+                .Login => {
+                    if s.join_password.is_empty() {
+                        s.join_error = "password is required"
+                        return
+                    }
+                    s.join_busy = true
+                    s.join_error = ""
+                    let _ = cmd_tx.try_send(NetCmd.Login {
+                        server_url: s.server_url.clone(),
+                        username: clean_user,
+                        password: s.join_password.clone(),
+                    })
+                }
+            }
+        }
+        .SignOut => {
+            let _ = cmd_tx.try_send(NetCmd.SignOut)
+            s.screen = .Onboarding
+            s.token = ""
+            s.guilds = []
+            s.channels = []
+            s.members = []
+            s.guild_members = []
+            s.guild_roles = []
+            s.guild_invites = []
+            s.audit_logs = []
+            s.edit_guild_open = false
+            s.confirm_delete_guild = false
+            s.voice_states = []
+            s.voice_channel_id = 0
+            s.voice_muted = false
+            s.voice_deafened = false
+            s.local_speaking = false
+            s.inspecting_member_id = .None
+            s.messages_by_channel = Map.new()
+            s.has_more_by_channel = Map.new()
+            s.drafts_by_channel = Map.new()
+            s.last_text_by_guild = Map.new()
+            s.last_dm_channel_id = 0
+            s.pending_messages = []
+            s.dm_mode = false
+            s.active_guild_id = 0
+            s.active_channel_id = 0
+            s.ws_connected = false
+            s.draft = ""
+            s.editing_message_id = .None
+            s.reply_to_id = .None
+            s.reacting_message_id = .None
+            s.emoji_picker_open = false
+            s.context_message_id = .None
+            s.confirm_delete_msg_id = .None
+            s.forward_message_id = .None
+            s.typing_users = []
+            s.quick_open = false
+            s.search_open = false
+            s.pins_open = false
+            s.user_popover_open = false
+            s.popover_status_editing = false
+            s.popover_status_draft = ""
+            s.profile_open = false
+            s.acct_editing_username = false
+            s.acct_username_pw = ""
+            s.acct_cur_pw = ""
+            s.acct_new_pw = ""
+            s.acct_pw_confirm = ""
+        }
+        .ToggleDmMode => {
+            s.dm_mode = !s.dm_mode
+            s.inspecting_member_id = .None
+            if s.dm_mode {
+                let target_cid = first_dm_channel(s)
+                switch_active_channel(mut s, target_cid)
+                if target_cid > 0 {
+                    clear_channel_unread(mut s, target_cid)
+                    let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: target_cid, before_id: 0 })
+                }
+            } else {
+                let valid_g = false
+                for g in s.guilds { if g.id == s.active_guild_id { valid_g = true; break } }
+                if !valid_g {
+                    s.active_guild_id = if s.guilds.len() > 0 { s.guilds[0].id } else { 0 }
+                }
+                let target_cid = first_text_channel_for_guild(s, s.active_guild_id)
+                switch_active_channel(mut s, target_cid)
+                if target_cid > 0 {
+                    clear_channel_unread(mut s, target_cid)
+                    let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: target_cid, before_id: 0 })
+                }
+            }
+        }
+        .EnterDmMode => {
+            s.dm_mode = true
+            s.inspecting_member_id = .None
+            let target_cid = first_dm_channel(s)
+            switch_active_channel(mut s, target_cid)
+            if target_cid > 0 {
+                clear_channel_unread(mut s, target_cid)
+                let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: target_cid, before_id: 0 })
+            }
+        }
+        .SelectGuild(gid) => {
+            s.dm_mode = false
+            s.active_guild_id = gid
+            s.inspecting_member_id = .None
+            let target_cid = first_text_channel_for_guild(s, gid)
+            switch_active_channel(mut s, target_cid)
+            if target_cid > 0 {
+                clear_channel_unread(mut s, target_cid)
+                let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: target_cid, before_id: 0 })
+            }
+        }
+        .SelectChannel(cid) => {
+            for ch in s.channels {
+                if ch.id == cid {
+                    if ch.kind == "dm" {
+                        s.dm_mode = true
+                    } else if ch.kind == "text" {
+                        s.dm_mode = false
+                        s.active_guild_id = ch.guild_id
+                    }
+                    break
+                }
+            }
+            switch_active_channel(mut s, cid)
+            clear_channel_unread(mut s, cid)
+            let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: cid, before_id: 0 })
+        }
+        .OpenDm(uid) => {
+            if uid > 0 && uid != s.me.id {
+                s.inspecting_member_id = .None
+                let _ = cmd_tx.try_send(NetCmd.OpenDm { user_id: uid })
+            }
+        }
+        .LeaveGuild(gid) => {
+            if gid > 0 {
+                s.edit_guild_open = false
+                let _ = cmd_tx.try_send(NetCmd.LeaveGuild { guild_id: gid })
+            }
+        }
+        .ToggleMembers => s.show_members = !s.show_members
+        .LoadOlderMessages => {
+            if s.active_channel_id > 0 {
+                let oldest = oldest_msg_id(s, s.active_channel_id)
+                if oldest > 0 {
+                    let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: s.active_channel_id, before_id: oldest })
+                }
+            }
+        }
+        .SetDraft { value } => {
+            let became_nonempty = !value.trim().is_empty()
+            s.draft = value.clone()
+            if s.active_channel_id > 0 && s.editing_message_id is .None {
+                s.drafts_by_channel.insert(s.active_channel_id, value)
+            }
+            if became_nonempty && s.editing_message_id is .None && s.active_channel_id > 0 {
+                if s.fx_tick >= s.last_typing_sent_tick + 20 || s.last_typing_sent_tick == 0 {
+                    s.last_typing_sent_tick = s.fx_tick
+                    let _ = cmd_tx.try_send(NetCmd.SendTyping { channel_id: s.active_channel_id })
+                }
+            }
+        }
+        .SubmitDraft => {
+            if s.active_channel_id <= 0 { return }
+            if s.dm_mode {
+                let ok_dm = match active_channel(s) {
+                    .Some(ch) => ch.kind == "dm"
+                    .None => false
+                }
+                if !ok_dm { return }
+            }
+            if s.editing_message_id is .Some(mid) {
+                let clean = shared.validate_message_body(s.draft) catch { _ => return }
+                let _ = cmd_tx.try_send(NetCmd.EditMessage { message_id: mid, body: clean })
+                s.editing_message_id = .None
+                s.draft = ""
+                if s.active_channel_id > 0 { s.drafts_by_channel.insert(s.active_channel_id, "") }
+                return
+            }
+            let att_ids: Vec<str> = []
+            for a in s.pending_attachments { att_ids.push(a.id.clone()) }
+            let clean = if s.draft.trim().is_empty() && att_ids.len() > 0 {
+                ""
+            } else {
+                shared.validate_message_body(s.draft) catch { _ => return }
+            }
+            if s.active_channel_id > 0 {
+                let ch_id = s.active_channel_id
+                let rid = match s.reply_to_id { .Some(id) => id, .None => 0 }
+                let cid = "c-${s.me.id}-${s.next_client_seq}"
+                s.next_client_seq += 1
+                let init_status = if s.ws_connected { PendingStatus.Sending } else { PendingStatus.Reconnecting }
+                s.pending_messages.push(PendingMessage {
+                    client_msg_id: cid.clone(),
+                    channel_id: ch_id,
+                    body: clean.clone(),
+                    reply_to_id: rid,
+                    attachment_ids: att_ids.clone(),
+                    status: init_status,
+                })
+                let _ = cmd_tx.try_send(NetCmd.SendMessage {
+                    channel_id: ch_id,
+                    body: clean,
+                    reply_to_id: rid,
+                    attachment_ids: att_ids,
+                    client_msg_id: cid,
+                })
+                s.reply_to_id = .None
+                s.pending_attachments = []
+                s.drafts_by_channel.insert(ch_id, "")
+            }
+            s.draft = ""
+        }
+        .RetryPending(cid) => {
+            for i in 0..s.pending_messages.len() {
+                if s.pending_messages[i].client_msg_id == cid {
+                    s.pending_messages[i].status = .Sending
+                    s.pending_messages[i].error = ""
+                    let p = s.pending_messages[i].clone()
+                    let _ = cmd_tx.try_send(NetCmd.SendMessage {
+                        channel_id: p.channel_id,
+                        body: p.body,
+                        reply_to_id: p.reply_to_id,
+                        attachment_ids: p.attachment_ids,
+                        client_msg_id: p.client_msg_id,
+                    })
+                    break
+                }
+            }
+        }
+        .DiscardPending(cid) => {
+            remove_pending_by_cid(mut s, cid)
+        }
+        .StartEdit(mid) => {
+            let msgs = active_messages(s)
+            for m in msgs {
+                if m.id == mid && m.author_id == s.me.id {
+                    s.editing_message_id = .Some(mid)
+                    s.reply_to_id = .None
+                    s.draft = m.body.clone()
+                    s.reacting_message_id = .None
+                    break
+                }
+            }
+        }
+        .CancelEdit => {
+            s.editing_message_id = .None
+            s.draft = ""
+        }
+        .StartReply(mid) => {
+            s.reply_to_id = .Some(mid)
+            s.editing_message_id = .None
+            s.reacting_message_id = .None
+        }
+        .CancelReply => s.reply_to_id = .None
+        .DeleteMessage(mid) => {
+            let _ = cmd_tx.try_send(NetCmd.DeleteMessage { message_id: mid })
+            if s.editing_message_id == .Some(mid) {
+                s.editing_message_id = .None
+                s.draft = ""
+            }
+            if s.reply_to_id == .Some(mid) { s.reply_to_id = .None }
+        }
+        .TogglePin(mid) => {
+            let _ = cmd_tx.try_send(NetCmd.TogglePin { message_id: mid })
+        }
+        .OpenPins => {
+            if s.active_channel_id > 0 {
+                s.pins_open = true
+                s.pinned_messages = []
+                let _ = cmd_tx.try_send(NetCmd.LoadPins { channel_id: s.active_channel_id })
+            }
+        }
+        .ClosePins => s.pins_open = false
+        .ToggleReactionPicker(mid) => {
+            s.reacting_message_id = if s.reacting_message_id == .Some(mid) { .None } else { .Some(mid) }
+        }
+        .PickReaction { message_id, idx } => {
+            if idx < shared.QUICK_REACTIONS.len() {
+                let _ = cmd_tx.try_send(NetCmd.ToggleReaction {
+                    message_id,
+                    emoji: shared.QUICK_REACTIONS[idx].clone(),
+                })
+            }
+            s.reacting_message_id = .None
+        }
+        .QuickReact { message_id, emoji } => {
+            let _ = cmd_tx.try_send(NetCmd.ToggleReaction { message_id, emoji })
+            s.context_message_id = .None
+            s.reacting_message_id = .None
+        }
+        .OpenComposerEmojiPicker => {
+            if s.emoji_picker_open && s.emoji_target is .Composer {
+                s.emoji_picker_open = false
+            } else {
+                s.emoji_picker_open = true
+                s.emoji_target = .Composer
+                s.emoji_query = ""
+                s.context_message_id = .None
+            }
+        }
+        .OpenReactionEmojiPicker(mid) => {
+            s.emoji_picker_open = true
+            s.emoji_target = .Reaction(mid)
+            s.emoji_query = ""
+            s.context_message_id = .None
+            s.reacting_message_id = .None
+        }
+        .CloseEmojiPicker => s.emoji_picker_open = false
+        .SetEmojiCategory(cat) => {
+            s.emoji_category = cat
+            s.emoji_query = ""
+        }
+        .SetEmojiQuery { value } => s.emoji_query = value
+        .ChooseEmoji(em) => {
+            match s.emoji_target {
+                .Composer => {
+                    s.draft.push(em)
+                    if s.active_channel_id > 0 && s.editing_message_id is .None {
+                        s.drafts_by_channel.insert(s.active_channel_id, s.draft.clone())
+                    }
+                    s.emoji_picker_open = false
+                }
+                .Reaction(mid) => {
+                    let _ = cmd_tx.try_send(NetCmd.ToggleReaction { message_id: mid, emoji: em })
+                    s.emoji_picker_open = false
+                }
+            }
+        }
+        .OpenMessageMenu(mid) => {
+            s.context_message_id = if s.context_message_id == .Some(mid) { .None } else { .Some(mid) }
+            s.reacting_message_id = .None
+        }
+        .CloseMessageMenu => s.context_message_id = .None
+        .RequestDeleteMessage(mid) => {
+            s.context_message_id = .None
+            s.confirm_delete_msg_id = .Some(mid)
+        }
+        .CancelDeleteMessage => s.confirm_delete_msg_id = .None
+        .ConfirmDeleteMessage(mid) => {
+            let _ = cmd_tx.try_send(NetCmd.DeleteMessage { message_id: mid })
+            s.confirm_delete_msg_id = .None
+            if s.editing_message_id == .Some(mid) {
+                s.editing_message_id = .None
+                s.draft = ""
+            }
+            if s.reply_to_id == .Some(mid) { s.reply_to_id = .None }
+        }
+        .OpenForwardMessage(mid) => {
+            s.context_message_id = .None
+            s.forward_message_id = .Some(mid)
+        }
+        .CloseForwardMessage => s.forward_message_id = .None
+        .ConfirmForwardToChannel(target_ch_id) => {
+            if s.forward_message_id is .Some(mid) && target_ch_id > 0 {
+                let msgs = active_messages(s)
+                for m in msgs {
+                    if m.id == mid {
+                        let fwd_body = "> **Reenviado de @${m.author_name}:**\n> ${m.body.replace("\n", "\n> ")}"
+                        let cid = "c-${s.me.id}-${s.next_client_seq}"
+                        s.next_client_seq += 1
+                        let _ = cmd_tx.try_send(NetCmd.SendMessage {
+                            channel_id: target_ch_id,
+                            body: fwd_body,
+                            reply_to_id: 0,
+                            attachment_ids: [],
+                            client_msg_id: cid,
+                        })
+                        s.info_toast = "Mensaje reenviado"
+                        break
+                    }
+                }
+            }
+            s.forward_message_id = .None
+        }
+        .ToggleExistingReaction { message_id, idx } => {
+            let msgs = active_messages(s)
+            for m in msgs {
+                if m.id == message_id && idx < m.reactions.len() {
+                    let _ = cmd_tx.try_send(NetCmd.ToggleReaction {
+                        message_id,
+                        emoji: m.reactions[idx].emoji.clone(),
+                    })
+                    break
+                }
+            }
+        }
+        .OpenQuickSwitcher => {
+            if s.screen is .Workspace {
+                s.quick_open = true
+                s.quick_query = ""
+                s.quick_selected = 0
+            }
+        }
+        .CloseQuickSwitcher => s.quick_open = false
+        .SetQuickQuery { value } => {
+            s.quick_query = value
+            s.quick_selected = 0
+        }
+        .QuickMove(delta) => {
+            let items = quick_items(s)
+            if items.len() == 0 { s.quick_selected = 0; return }
+            let n = items.len().to_i64()
+            let cur = s.quick_selected.to_i64() + delta
+            let next = if cur < 0 { n - 1 } else if cur >= n { 0 } else { cur }
+            s.quick_selected = next.to_u64()
+        }
+        .QuickConfirm => {
+            let items = quick_items(s)
+            if items.len() > 0 {
+                let idx = if s.quick_selected < items.len() { s.quick_selected } else { 0 }
+                let it = items[idx].clone()
+                s.dm_mode = it.is_dm
+                if !it.is_dm { s.active_guild_id = it.guild_id }
+                switch_active_channel(mut s, it.channel_id)
+                s.quick_open = false
+                clear_channel_unread(mut s, it.channel_id)
+                let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id: it.channel_id, before_id: 0 })
+            }
+        }
+        .QuickJump { guild_id, channel_id, is_dm } => {
+            s.dm_mode = is_dm
+            if !is_dm { s.active_guild_id = guild_id }
+            switch_active_channel(mut s, channel_id)
+            s.quick_open = false
+            clear_channel_unread(mut s, channel_id)
+            let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id, before_id: 0 })
+        }
+        .OpenSearch => {
+            if s.screen is .Workspace {
+                s.search_open = true
+                s.search_results = []
+            }
+        }
+        .CloseSearch => s.search_open = false
+        .SetSearchQuery { value } => s.search_query = value
+        .ToggleSearchScope => s.search_all_channels = !s.search_all_channels
+        .SubmitSearch => {
+            let q = s.search_query.trim().clone()
+            if q.is_empty() { s.search_results = []; return }
+            let ch_filter: i64 = if s.search_all_channels { 0 } else { s.active_channel_id }
+            let _ = cmd_tx.try_send(NetCmd.SearchMessages { query: q, channel_id: ch_filter })
+        }
+        .JumpToSearchHit { guild_id, channel_id, is_dm } => {
+            s.dm_mode = is_dm
+            if !is_dm { s.active_guild_id = guild_id }
+            switch_active_channel(mut s, channel_id)
+            s.search_open = false
+            clear_channel_unread(mut s, channel_id)
+            let _ = cmd_tx.try_send(NetCmd.LoadMessages { channel_id, before_id: 0 })
+        }
+        .CopyText { text, label } => {
+            s.pending_copy = .Some(text)
+            s.context_message_id = .None
+            s.info_toast = "Copiado: ${label}"
+        }
+        .OpenCreateGuild => {
+            s.create_guild_open = true
+            s.create_guild_name = ""
+            s.join_guild_code = ""
+        }
+        .CloseCreateGuild => s.create_guild_open = false
+        .SetCreateGuildName { value } => s.create_guild_name = value
+        .SetJoinGuildCode { value } => s.join_guild_code = value
+        .SubmitCreateGuild => {
+            let clean = shared.validate_guild_name(s.create_guild_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let _ = cmd_tx.try_send(NetCmd.CreateGuild { name: clean })
+            s.create_guild_open = false
+            s.create_guild_name = ""
+        }
+        .SubmitJoinInvite => {
+            let raw = s.join_guild_code.trim().clone()
+            let code = match shared.parse_invite_bundle(raw) {
+                .Some((_, c)) => c
+                .None => raw
+            }
+            if code.is_empty() {
+                s.toast = "Ingresa un código de invitación válido"
+                return
+            }
+            let _ = cmd_tx.try_send(NetCmd.JoinByInvite { code })
+            s.create_guild_open = false
+            s.join_guild_code = ""
+        }
+        .OpenEditGuild => {
+            if s.active_guild_id <= 0 { return }
+            sync_guild_drafts(mut s)
+            s.inspecting_member_id = .None
+            s.user_popover_open = false
+            s.profile_open = false
+            s.toast = ""
+            s.info_toast = ""
+            s.guild_settings_tab = .Profile
+            s.edit_guild_open = true
+            s.new_role_name = ""
+            s.audit_filter_actor_id = 0
+            s.audit_filter_action = ""
+            let _ = cmd_tx.try_send(NetCmd.LoadGuildRoles { guild_id: s.active_guild_id })
+            let _ = cmd_tx.try_send(NetCmd.LoadGuildInvites { guild_id: s.active_guild_id })
+            let _ = cmd_tx.try_send(NetCmd.LoadAuditLogs { guild_id: s.active_guild_id, actor_id: 0, action: "" })
+        }
+        .CloseEditGuild => {
+            s.edit_guild_open = false
+            s.confirm_delete_guild = false
+        }
+        .SelectGuildSettingsTab(tab) => {
+            s.guild_settings_tab = tab.clone()
+            s.confirm_delete_guild = false
+            if s.active_guild_id > 0 {
+                if tab is .Roles || tab is .Members {
+                    let _ = cmd_tx.try_send(NetCmd.LoadGuildRoles { guild_id: s.active_guild_id })
+                } else if tab is .Invites {
+                    let _ = cmd_tx.try_send(NetCmd.LoadGuildInvites { guild_id: s.active_guild_id })
+                } else if tab is .AuditLog {
+                    let _ = cmd_tx.try_send(NetCmd.LoadAuditLogs {
+                        guild_id: s.active_guild_id,
+                        actor_id: s.audit_filter_actor_id,
+                        action: s.audit_filter_action.clone(),
+                    })
+                }
+            }
+        }
+        .SetEditGuildName { value } => s.edit_guild_name = value
+        .SetEditGuildDesc { value } => s.edit_guild_desc = value
+        .PickGuildIcon => { let _ = cmd_tx.try_send(NetCmd.PickAndUpload { target: .GuildIcon }) }
+        .ClearGuildIcon => s.edit_guild_icon_id = ""
+        .SetEditGuildIconPreset(pid) => {
+            if shared.is_valid_pack_emblem(pid) {
+                s.edit_guild_icon_id = pid.trim().clone()
+            }
+        }
+        .PickGuildBanner => { let _ = cmd_tx.try_send(NetCmd.PickAndUpload { target: .GuildBanner }) }
+        .ClearGuildBanner => s.edit_guild_banner_id = ""
+        .SetEditGuildBannerPreset(pid) => {
+            if shared.is_valid_pack_banner(pid) {
+                s.edit_guild_banner_id = pid.trim().clone()
+                s.edit_guild_banner_hex = ""
+            }
+        }
+        .SetEditGuildBannerHex { value } => {
+            s.edit_guild_banner_hex = value.clone()
+            if !value.trim().is_empty() {
+                s.edit_guild_banner_id = ""
+            }
+        }
+        .SetEditGuildAccentHex { value } => s.edit_guild_accent_hex = value
+        .SetEditGuildTag { value } => s.edit_guild_tag = value
+        .SetEditGuildTagHex { value } => s.edit_guild_tag_hex = value
+        .SetEditGuildAutomod { value } => s.edit_guild_automod = value
+        .SetEditGuildVerif(lvl) => s.edit_guild_verif = shared.normalize_verification_level(lvl)
+        .SubmitEditGuild => {
+            let clean = shared.validate_guild_name(s.edit_guild_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let desc = shared.validate_guild_description(s.edit_guild_desc) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let tag = shared.validate_guild_tag(s.edit_guild_tag) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let b_hex = shared.validate_accent_hex(s.edit_guild_banner_hex) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let a_hex = shared.validate_accent_hex(s.edit_guild_accent_hex) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let t_hex = shared.validate_accent_hex(s.edit_guild_tag_hex) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let norm_auto = shared.sanitize_automod_words(s.edit_guild_automod)
+            let norm_ver = shared.normalize_verification_level(s.edit_guild_verif)
+            let clean_icon = s.edit_guild_icon_id.trim().clone()
+            let clean_bn = s.edit_guild_banner_id.trim().clone()
+            let gid = s.active_guild_id
+            for i in 0..s.guilds.len() {
+                if s.guilds[i].id == gid {
+                    s.guilds[i].name = clean.clone()
+                    s.guilds[i].description = desc.clone()
+                    s.guilds[i].icon_id = clean_icon.clone()
+                    s.guilds[i].banner_id = clean_bn.clone()
+                    s.guilds[i].banner_hex = b_hex.clone()
+                    s.guilds[i].accent_hex = a_hex.clone()
+                    s.guilds[i].tag = tag.clone()
+                    s.guilds[i].tag_hex = t_hex.clone()
+                    s.guilds[i].automod_words = norm_auto.clone()
+                    s.guilds[i].verification_level = norm_ver.clone()
+                    break
+                }
+            }
+            let _ = cmd_tx.try_send(NetCmd.UpdateGuild {
+                guild_id: gid,
+                req: shared.UpdateGuildRequest {
+                    name: clean,
+                    description: desc,
+                    icon_id: clean_icon,
+                    banner_id: clean_bn,
+                    banner_hex: b_hex,
+                    accent_hex: a_hex,
+                    tag,
+                    tag_hex: t_hex,
+                    automod_words: norm_auto,
+                    verification_level: norm_ver,
+                    update_customization: true,
+                },
+            })
+            s.toast = ""
+            s.edit_guild_open = false
+            s.confirm_delete_guild = false
+        }
+        .RequestDeleteGuild => s.confirm_delete_guild = true
+        .CancelDeleteGuild => s.confirm_delete_guild = false
+        .SubmitDeleteGuild => {
+            let _ = cmd_tx.try_send(NetCmd.DeleteGuild { guild_id: s.active_guild_id })
+            s.edit_guild_open = false
+            s.confirm_delete_guild = false
+        }
+        .SetNewRoleName { value } => s.new_role_name = value
+        .SetNewRoleColor { value } => s.new_role_color = value
+        .ToggleNewRoleAdmin => s.new_role_is_admin = !s.new_role_is_admin
+        .SubmitCreateGuildRole => {
+            let rname = shared.validate_role_name(s.new_role_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let rcol = shared.validate_accent_hex(s.new_role_color) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let _ = cmd_tx.try_send(NetCmd.CreateGuildRole {
+                guild_id: s.active_guild_id,
+                name: rname,
+                color_hex: if rcol.is_empty() { "#E8B4A0" } else { rcol },
+                is_admin: s.new_role_is_admin,
+            })
+            s.new_role_name = ""
+            s.new_role_is_admin = false
+        }
+        .DeleteGuildRole(rid) => {
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.DeleteGuildRole { guild_id: s.active_guild_id, role_id: rid })
+            }
+        }
+        .AssignCustomRole { user_id, role_id } => {
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.AssignCustomRole {
+                    guild_id: s.active_guild_id,
+                    user_id,
+                    custom_role_id: role_id,
+                })
+            }
+        }
+        .SetNewInviteMaxUses(n) => s.new_invite_max_uses = n
+        .SubmitCreateInvite => {
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.CreateGuildInvite {
+                    guild_id: s.active_guild_id,
+                    max_uses: s.new_invite_max_uses,
+                })
+            }
+        }
+        .DeleteInvite(code) => {
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.DeleteGuildInvite { guild_id: s.active_guild_id, code })
+            }
+        }
+        .SetAuditFilterActor(aid) => {
+            s.audit_filter_actor_id = aid
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.LoadAuditLogs {
+                    guild_id: s.active_guild_id,
+                    actor_id: aid,
+                    action: s.audit_filter_action.clone(),
+                })
+            }
+        }
+        .SetAuditFilterAction(act) => {
+            s.audit_filter_action = act.clone()
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.LoadAuditLogs {
+                    guild_id: s.active_guild_id,
+                    actor_id: s.audit_filter_actor_id,
+                    action: act,
+                })
+            }
+        }
+        .RefreshAuditLogs => {
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.LoadAuditLogs {
+                    guild_id: s.active_guild_id,
+                    actor_id: s.audit_filter_actor_id,
+                    action: s.audit_filter_action.clone(),
+                })
+            }
+        }
+        .OpenCreateChannel => {
+            s.create_channel_open = true
+            s.create_channel_name = ""
+            s.create_channel_topic = ""
+            s.create_channel_kind = "text"
+        }
+        .CloseCreateChannel => s.create_channel_open = false
+        .SetCreateChannelName { value } => s.create_channel_name = value
+        .SetCreateChannelTopic { value } => s.create_channel_topic = value
+        .SetCreateChannelKind(k) => s.create_channel_kind = if k == "voice" { "voice" } else { "text" }
+        .SubmitCreateChannel => {
+            let clean = shared.validate_channel_name(s.create_channel_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            if s.active_guild_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.CreateChannel {
+                    guild_id: s.active_guild_id,
+                    name: clean,
+                    topic: s.create_channel_topic.trim().clone(),
+                    kind: s.create_channel_kind.clone(),
+                })
+            }
+            s.create_channel_open = false
+        }
+        .JoinVoice(cid) => {
+            if cid > 0 {
+                let _ = cmd_tx.try_send(NetCmd.JoinVoice { channel_id: cid })
+            }
+        }
+        .LeaveVoice => {
+            let _ = cmd_tx.try_send(NetCmd.LeaveVoice)
+        }
+        .ToggleVoiceMute => {
+            s.voice_muted = !s.voice_muted
+            if s.voice_muted { s.local_speaking = false }
+            let _ = cmd_tx.try_send(NetCmd.SetVoiceMute { muted: s.voice_muted })
+        }
+        .ToggleVoiceDeafen => {
+            s.voice_deafened = !s.voice_deafened
+            let _ = cmd_tx.try_send(NetCmd.SetVoiceDeafen { deafened: s.voice_deafened })
+        }
+        .OpenMemberCard(uid) => {
+            if uid > 0 {
+                s.user_popover_open = false
+                s.inspecting_member_id = .Some(uid)
+            }
+        }
+        .CloseMemberCard => s.inspecting_member_id = .None
+        .OpenEditChannel => {
+            if active_channel(s) is .Some(ch) && ch.kind != "dm" {
+                s.edit_channel_open = true
+                s.edit_channel_name = ch.name
+                s.edit_channel_topic = ch.topic
+            }
+        }
+        .CloseEditChannel => s.edit_channel_open = false
+        .SetEditChannelName { value } => s.edit_channel_name = value
+        .SetEditChannelTopic { value } => s.edit_channel_topic = value
+        .SubmitEditChannel => {
+            let clean = shared.validate_channel_name(s.edit_channel_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            if s.active_channel_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.UpdateChannel {
+                    channel_id: s.active_channel_id,
+                    name: clean,
+                    topic: s.edit_channel_topic.trim().clone(),
+                })
+            }
+            s.edit_channel_open = false
+        }
+        .SubmitDeleteChannel => {
+            if s.active_channel_id > 0 {
+                let _ = cmd_tx.try_send(NetCmd.DeleteChannel { channel_id: s.active_channel_id })
+            }
+            s.edit_channel_open = false
+        }
+        .ToggleMemberAdmin(uid) => {
+            if s.active_guild_id <= 0 { return }
+            let cur_role = guild_role_of(s, s.active_guild_id, uid)
+            let next_role = if cur_role == "admin" { "member" } else { "admin" }
+            let _ = cmd_tx.try_send(NetCmd.UpdateMemberRole { guild_id: s.active_guild_id, user_id: uid, role: next_role })
+        }
+        .ToggleMemberBan(uid) => {
+            if s.active_guild_id <= 0 { return }
+            let cur_banned = guild_banned_of(s, s.active_guild_id, uid)
+            let _ = cmd_tx.try_send(NetCmd.BanMember { guild_id: s.active_guild_id, user_id: uid, banned: !cur_banned })
+        }
+        .PickAttachment => {
+            let _ = cmd_tx.try_send(NetCmd.PickAndUpload { target: .Attachment })
+        }
+        .RemovePendingAttachment(idx) => {
+            let kept: Vec<shared.Attachment> = []
+            for i in 0..s.pending_attachments.len() {
+                if i != idx { kept.push(s.pending_attachments[i].clone()) }
+            }
+            s.pending_attachments = move kept
+        }
+        .DownloadAttachment { upload_id, filename } => {
+            let _ = cmd_tx.try_send(NetCmd.DownloadAttachment { upload_id, filename })
+        }
+        .ToggleUserPopover => {
+            s.user_popover_open = !s.user_popover_open
+            if s.user_popover_open {
+                s.popover_status_editing = false
+                s.popover_status_draft = s.me.status_text.clone()
+            }
+        }
+        .CloseUserPopover => {
+            s.user_popover_open = false
+            s.popover_status_editing = false
+        }
+        .StartPopoverStatusEdit => {
+            s.popover_status_editing = true
+            s.popover_status_draft = s.me.status_text.clone()
+        }
+        .CancelPopoverStatusEdit => {
+            s.popover_status_editing = false
+        }
+        .SetPopoverStatusDraft { value } => s.popover_status_draft = value
+        .SavePopoverStatus => {
+            let clean = s.popover_status_draft.trim().clone()
+            if clean.len() > 80 {
+                s.toast = "El estado admite máximo 80 bytes"
+                return
+            }
+            s.popover_status_editing = false
+            let _ = cmd_tx.try_send(NetCmd.QuickStatus {
+                presence_status: "",
+                status_text: clean,
+                update_status_text: true,
+            })
+        }
+        .ClearPopoverStatus => {
+            s.popover_status_editing = false
+            s.popover_status_draft = ""
+            let _ = cmd_tx.try_send(NetCmd.QuickStatus {
+                presence_status: "",
+                status_text: "",
+                update_status_text: true,
+            })
+        }
+        .QuickSetPresence(p) => {
+            let norm = shared.normalize_presence(p)
+            s.me.presence_status = norm.clone()
+            let _ = cmd_tx.try_send(NetCmd.QuickStatus {
+                presence_status: norm,
+                status_text: "",
+                update_status_text: false,
+            })
+        }
+        .OpenProfile => {
+            sync_profile_drafts(mut s)
+            s.inspecting_member_id = .None
+            s.edit_guild_open = false
+            s.user_popover_open = false
+            s.popover_status_editing = false
+            s.toast = ""
+            s.info_toast = ""
+            s.settings_tab = .Profile
+            s.profile_open = true
+            let _ = cmd_tx.try_send(NetCmd.LoadAccountInfo)
+        }
+        .OpenSettings(tab) => {
+            sync_profile_drafts(mut s)
+            s.inspecting_member_id = .None
+            s.edit_guild_open = false
+            s.user_popover_open = false
+            s.popover_status_editing = false
+            s.toast = ""
+            s.info_toast = ""
+            let is_voice_tab = tab is .VoiceAudio
+            s.settings_tab = tab
+            s.profile_open = true
+            s.acct_editing_username = false
+            s.acct_username_pw = ""
+            let _ = cmd_tx.try_send(NetCmd.LoadAccountInfo)
+            if is_voice_tab {
+                let _ = cmd_tx.try_send(NetCmd.RefreshAudioDevices)
+            }
+        }
+        .SelectSettingsTab(tab) => {
+            if !(tab is .VoiceAudio) && s.mic_test_active {
+                s.mic_test_active = false
+                s.audio_level = 0
+                let _ = cmd_tx.try_send(NetCmd.SetMicTest { active: false })
+            }
+            s.settings_tab = tab.clone()
+            if tab is .Account {
+                let _ = cmd_tx.try_send(NetCmd.LoadAccountInfo)
+            } else if tab is .VoiceAudio {
+                let _ = cmd_tx.try_send(NetCmd.RefreshAudioDevices)
+            }
+        }
+        .CloseProfile => {
+            if s.mic_test_active {
+                s.mic_test_active = false
+                s.audio_level = 0
+                let _ = cmd_tx.try_send(NetCmd.SetMicTest { active: false })
+            }
+            s.profile_open = false
+            s.acct_editing_username = false
+            s.acct_username_pw = ""
+            s.acct_cur_pw = ""
+            s.acct_new_pw = ""
+            s.acct_pw_confirm = ""
+        }
+        .SetProfileDisplayName { value } => s.profile_display_name = value
+        .SetProfilePronouns { value } => s.profile_pronouns = value
+        .SetProfilePresence(p) => s.profile_presence = shared.normalize_presence(p)
+        .SetProfileBio { value } => s.profile_bio = value
+        .SetProfileStatus { value } => s.profile_status = value
+        .SetProfileAccent { value } => s.profile_accent = value
+        .PickAvatar => {
+            let _ = cmd_tx.try_send(NetCmd.PickAndUpload { target: .Avatar })
+        }
+        .ClearAvatar => s.profile_avatar_id = ""
+        .PickBanner => {
+            let _ = cmd_tx.try_send(NetCmd.PickAndUpload { target: .Banner })
+        }
+        .ClearBanner => s.profile_banner_id = ""
+        .SetProfileBannerPreset(pid) => {
+            if shared.is_valid_pack_banner(pid) {
+                s.profile_banner_id = pid.trim().clone()
+                s.profile_banner_hex = ""
+            }
+        }
+        .SetProfileBannerHex { value } => {
+            s.profile_banner_hex = value.clone()
+            if !value.trim().is_empty() {
+                s.profile_banner_id = ""
+            }
+        }
+        .SetProfileAvatarFrame(fr) => s.profile_avatar_frame = shared.normalize_avatar_frame(fr)
+        .ToggleProfileBadge(bid) => {
+            s.profile_badges = shared.toggle_badge_csv(s.profile_badges, bid)
+        }
+        .SubmitProfile => {
+            let dn = shared.validate_display_name(s.profile_display_name) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let pr = shared.validate_pronouns(s.profile_pronouns) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let accent = shared.validate_accent_hex(s.profile_accent) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let b_hex = shared.validate_accent_hex(s.profile_banner_hex) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            let norm_pres = shared.normalize_presence(s.profile_presence)
+            let norm_frame = shared.normalize_avatar_frame(s.profile_avatar_frame)
+            let clean_badges = shared.sanitize_badges(s.profile_badges)
+            let clean_bio = s.profile_bio.trim().clone()
+            let clean_status = s.profile_status.trim().clone()
+            let clean_av = s.profile_avatar_id.trim().clone()
+            let clean_bn = s.profile_banner_id.trim().clone()
+            s.me.display_name = dn.clone()
+            s.me.pronouns = pr.clone()
+            s.me.presence_status = norm_pres.clone()
+            s.me.bio = clean_bio.clone()
+            s.me.status_text = clean_status.clone()
+            s.me.accent_hex = accent.clone()
+            s.me.avatar_id = clean_av.clone()
+            s.me.banner_id = clean_bn.clone()
+            s.me.banner_hex = b_hex.clone()
+            s.me.avatar_frame = norm_frame.clone()
+            s.me.badges = clean_badges.clone()
+            for i in 0..s.members.len() {
+                if s.members[i].id == s.me.id {
+                    s.members[i] = s.me.clone()
+                    s.members[i].online = true
+                    break
+                }
+            }
+            let _ = cmd_tx.try_send(NetCmd.UpdateProfile {
+                display_name: dn,
+                pronouns: pr,
+                presence_status: norm_pres,
+                bio: clean_bio,
+                status_text: clean_status,
+                accent_hex: accent,
+                avatar_id: clean_av,
+                banner_id: clean_bn,
+                banner_hex: b_hex,
+                avatar_frame: norm_frame,
+                badges: clean_badges,
+            })
+            s.toast = ""
+            s.profile_open = false
+        }
+        .ToggleEditUsername => {
+            s.acct_editing_username = !s.acct_editing_username
+            if s.acct_editing_username {
+                s.acct_new_username = s.me.username.clone()
+                s.acct_username_pw = ""
+            }
+        }
+        .SetAcctNewUsername { value } => s.acct_new_username = value
+        .SetAcctUsernamePw { value } => s.acct_username_pw = value
+        .SubmitUpdateUsername => {
+            let clean = shared.validate_username(s.acct_new_username) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            if s.acct_username_pw.is_empty() {
+                s.toast = "Ingresa tu contraseña actual para confirmar"
+                return
+            }
+            let _ = cmd_tx.try_send(NetCmd.UpdateUsername {
+                username: clean,
+                current_password: s.acct_username_pw.clone(),
+            })
+        }
+        .SetAcctCurPw { value } => s.acct_cur_pw = value
+        .SetAcctNewPw { value } => s.acct_new_pw = value
+        .SetAcctPwConfirm { value } => s.acct_pw_confirm = value
+        .SubmitChangePassword => {
+            if s.acct_cur_pw.is_empty() {
+                s.toast = "Ingresa tu contraseña actual"
+                return
+            }
+            let new_pw = shared.validate_password(s.acct_new_pw) catch {
+                shared.BadInput { reason } => { s.toast = reason; return }
+            }
+            if new_pw != s.acct_pw_confirm {
+                s.toast = "Las contraseñas nuevas no coinciden"
+                return
+            }
+            let _ = cmd_tx.try_send(NetCmd.ChangePassword {
+                current_password: s.acct_cur_pw.clone(),
+                new_password: new_pw,
+            })
+        }
+        .RevokeOtherSessions => {
+            let _ = cmd_tx.try_send(NetCmd.RevokeOtherSessions)
+        }
+        .RefreshAudioDevices => {
+            let _ = cmd_tx.try_send(NetCmd.RefreshAudioDevices)
+        }
+        .SetAudioInputDevice(idx) => {
+            s.prefs.audio_in_dev = if idx < -1 { -1 } else { idx }
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: s.prefs.audio_in_gain,
+                out_vol: s.prefs.audio_out_vol,
+                vad_thresh: s.prefs.audio_vad_thresh,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetAudioOutputDevice(idx) => {
+            s.prefs.audio_out_dev = if idx < -1 { -1 } else { idx }
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: s.prefs.audio_in_gain,
+                out_vol: s.prefs.audio_out_vol,
+                vad_thresh: s.prefs.audio_vad_thresh,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetAudioInputGain(val) => {
+            let c = if val < 0 { 0 } else if val > 200 { 200 } else { val }
+            s.prefs.audio_in_gain = c
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: c,
+                out_vol: s.prefs.audio_out_vol,
+                vad_thresh: s.prefs.audio_vad_thresh,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetAudioOutputVol(val) => {
+            let c = if val < 0 { 0 } else if val > 200 { 200 } else { val }
+            s.prefs.audio_out_vol = c
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: s.prefs.audio_in_gain,
+                out_vol: c,
+                vad_thresh: s.prefs.audio_vad_thresh,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetAudioVadThresh(val) => {
+            let c = if val < 1 { 1 } else if val > 40 { 40 } else { val }
+            s.prefs.audio_vad_thresh = c
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: s.prefs.audio_in_gain,
+                out_vol: s.prefs.audio_out_vol,
+                vad_thresh: c,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .ToggleMicTest => {
+            let next = !s.mic_test_active
+            let _ = cmd_tx.try_send(NetCmd.ApplyAudioConfig {
+                in_dev: s.prefs.audio_in_dev,
+                out_dev: s.prefs.audio_out_dev,
+                in_gain: s.prefs.audio_in_gain,
+                out_vol: s.prefs.audio_out_vol,
+                vad_thresh: s.prefs.audio_vad_thresh,
+            })
+            let _ = cmd_tx.try_send(NetCmd.SetMicTest { active: next })
+        }
+        .SetBgPreset(preset) => {
+            s.prefs.bg_preset = preset
+            s.prefs.bg_custom_path = ""
+            s.bg_source_dirty = true
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .PickAppBackground => {
+            let _ = cmd_tx.try_send(NetCmd.PickAppBackground)
+        }
+        .ClearCustomBackground => {
+            s.prefs.bg_custom_path = ""
+            s.bg_source_dirty = true
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetBgBlur(val) => {
+            s.prefs.bg_blur = if val < 0 { 0 } else if val > 24 { 24 } else { val }
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetBgContrast(val) => {
+            s.prefs.bg_contrast = if val < 50 { 50 } else if val > 180 { 180 } else { val }
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetBgBrightness(val) => {
+            s.prefs.bg_brightness = if val < 40 { 40 } else if val > 150 { 150 } else { val }
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetBgSaturation(val) => {
+            s.prefs.bg_saturation = if val < 0 { 0 } else if val > 180 { 180 } else { val }
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetBgScrimDim(val) => {
+            s.prefs.bg_scrim_dim = if val < 0 { 0 } else if val > 90 { 90 } else { val }
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .SetPanelOpacity(val) => {
+            s.prefs.panel_opacity = if val < 55 { 55 } else if val > 100 { 100 } else { val }
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .ToggleShowCanopy => {
+            s.prefs.show_canopy = !s.prefs.show_canopy
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .ResetAppearance => {
+            s.prefs.bg_preset = "vein_hero"
+            s.prefs.bg_custom_path = ""
+            s.prefs.bg_blur = 0
+            s.prefs.bg_contrast = 100
+            s.prefs.bg_brightness = 100
+            s.prefs.bg_saturation = 100
+            s.prefs.bg_scrim_dim = 54
+            s.prefs.panel_opacity = 88
+            s.prefs.show_canopy = false
+            s.bg_source_dirty = true
+            s.bg_filter_dirty = true
+            let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
+        }
+        .EscapeKey => {
+            if s.confirm_delete_msg_id is .Some(_) { s.confirm_delete_msg_id = .None }
+            else if s.forward_message_id is .Some(_) { s.forward_message_id = .None }
+            else if s.emoji_picker_open { s.emoji_picker_open = false }
+            else if s.context_message_id is .Some(_) { s.context_message_id = .None }
+            else if s.inspecting_member_id is .Some(_) { s.inspecting_member_id = .None }
+            else if s.popover_status_editing { s.popover_status_editing = false }
+            else if s.user_popover_open { s.user_popover_open = false }
+            else if s.profile_open {
+                if s.mic_test_active {
+                    s.mic_test_active = false
+                    s.audio_level = 0
+                    let _ = cmd_tx.try_send(NetCmd.SetMicTest { active: false })
+                }
+                s.profile_open = false
+                s.acct_editing_username = false
+            }
+            else if s.search_open { s.search_open = false }
+            else if s.pins_open { s.pins_open = false }
+            else if s.quick_open { s.quick_open = false }
+            else if s.edit_guild_open { s.edit_guild_open = false }
+            else if s.edit_channel_open { s.edit_channel_open = false }
+            else if s.create_guild_open { s.create_guild_open = false }
+            else if s.create_channel_open { s.create_channel_open = false }
+            else if s.reacting_message_id is .Some(_) { s.reacting_message_id = .None }
+            else if s.reply_to_id is .Some(_) { s.reply_to_id = .None }
+            else if s.editing_message_id is .Some(_) { s.editing_message_id = .None; s.draft = "" }
+        }
+        .DismissToast => s.toast = ""
+        .DismissInfoToast => s.info_toast = ""
+    }
+}

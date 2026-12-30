@@ -1,0 +1,93 @@
+name: Vein Cross-Platform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Linux desktop headers (optional UI libs)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfreetype-dev libharfbuzz-dev libfontconfig1-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+            libdbus-1-dev pkg-config
+
+      - name: Install Blood v0.0.26 (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.local/blood" --strip-components=1
+          echo "$HOME/.local/blood/bin" >> "$GITHUB_PATH"
+          if [ -x "$HOME/.local/blood/blood" ]; then
+            echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Blood v0.0.26 (macOS arm64)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.local/blood" --strip-components=1
+          echo "$HOME/.local/blood/bin" >> "$GITHUB_PATH"
+          if [ -x "$HOME/.local/blood/blood" ]; then
+            echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Blood v0.0.26 (Windows x86_64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip" -OutFile "$env:TEMP\blood.zip"
+          $dest = Join-Path $env:LOCALAPPDATA "Programs\Blood"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Expand-Archive -Path "$env:TEMP\blood.zip" -DestinationPath "$env:TEMP\blood_extract" -Force
+          $inner = Get-ChildItem -Path "$env:TEMP\blood_extract" | Select-Object -First 1
+          if (Test-Path (Join-Path $inner.FullName "bin\blood.exe")) {
+            Copy-Item -Path "$($inner.FullName)\*" -Destination $dest -Recurse -Force
+          } else {
+            Copy-Item -Path "$env:TEMP\blood_extract\*" -Destination $dest -Recurse -Force
+          }
+          "$dest\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Show Blood version
+        run: blood --version
+
+      - name: Check workspace
+        run: blood check
+
+      - name: Run native tests
+        run: blood test --engine native
+
+      - name: Build release server & client (POSIX)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          blood build --release server.main -o dist/vein-server
+          blood build --release client.main -o dist/vein
+
+      - name: Build release server & client (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          blood build --release server.main -o dist/vein-server.exe
+          blood build --release client.main -o dist/vein.exe

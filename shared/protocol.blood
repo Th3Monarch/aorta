@@ -1,0 +1,962 @@
+namespace shared
+
+pub const QUICK_REACTIONS: [str; 12] = [
+    "👍", "❤️", "🔥", "😂", "🎉", "👀", "🚀", "💯", "😮", "😢", "👏", "✨",
+]
+
+pub const TOP_QUICK_REACTIONS: [str; 4] = ["🔥", "✅", "🩸", "🐒"]
+
+pub const EMOJI_CAT_VEIN: [str; 12] = ["🔥", "✅", "🩸", "❤️", "😂", "👍", "🎉", "👀", "🚀", "💯", "✨", "💀"]
+pub const EMOJI_CAT_FACES: [str; 12] = ["😀", "😎", "🥳", "🤔", "😮", "😢", "😡", "🤯", "🙏", "👏", "🤝", "🫡"]
+pub const EMOJI_CAT_GAMING: [str; 12] = ["🎮", "🎧", "🎤", "💻", "⚡", "🏆", "💎", "👑", "🛡️", "🗡️", "📌", "🔒"]
+pub const EMOJI_CAT_SYMBOLS: [str; 12] = ["❌", "⭐", "💬", "🎵", "🌙", "☀️", "🍀", "🐒", "🐉", "🦋", "☕", "🍕"]
+
+priv const EMOJI_KW_LIST: [str; 48] = [
+    "fuego fire lit hot calor",
+    "check ok si listo aprobado verde",
+    "sangre blood vein gota roja",
+    "corazon amor heart love rojo",
+    "risa lol jaja laugh feliz",
+    "like pulgar bien ok thumbs",
+    "fiesta party celebrar confeti",
+    "ojos eyes ver mirar atento",
+    "cohete rocket fast rapido subir",
+    "cien 100 perfecto top",
+    "brillo sparkle magia nuevo",
+    "calavera skull dead muerto rip",
+    "sonrisa feliz smile cara alegre",
+    "cool gafas sol estilo pro",
+    "festejo cumple party gorro",
+    "pensar hmm duda idea",
+    "sorpresa wow omg asombro",
+    "triste llanto sad lagrima",
+    "enojo furia angry rojo",
+    "explotar mindblown wow boom",
+    "gracias porfa pray manos",
+    "aplauso clap bien bravo",
+    "trato acuerdo shake manos",
+    "saludo respeto ok sir",
+    "juego gaming control mando play",
+    "audifonos musica audio voz",
+    "microfono mic voz cantar",
+    "pc laptop codigo dev blood",
+    "rayo energia rapido volt",
+    "trofeo ganar victoria champion",
+    "diamante gema joya raro",
+    "corona rey monarca king owner",
+    "escudo defensa mod seguridad",
+    "espada pelea sword combate",
+    "pin fijar chincheta nota",
+    "candado lock privado seguro",
+    "no x error mal cancelar",
+    "estrella star favorito top",
+    "mensaje chat hablar texto",
+    "musica nota cancion sonido",
+    "luna noche moon dormir",
+    "sol dia sun brillo",
+    "trebol suerte verde fortune",
+    "mono monkey chango simio",
+    "dragon fuego bestia epico",
+    "mariposa libre bonito",
+    "cafe coffee bebida manana",
+    "pizza comida hambre",
+]
+
+pub fn all_catalog_emoji(idx: u64) -> str {
+    if idx < 12 { return EMOJI_CAT_VEIN[idx].clone() }
+    if idx < 24 { return EMOJI_CAT_FACES[idx - 12].clone() }
+    if idx < 36 { return EMOJI_CAT_GAMING[idx - 24].clone() }
+    if idx < 48 { return EMOJI_CAT_SYMBOLS[idx - 36].clone() }
+    "🔥"
+}
+
+pub fn search_emojis(query: str, cat: u64) -> Vec<str> {
+    let q = query.trim().lower()
+    let out: Vec<str> = []
+    if q.is_empty() {
+        let base: u64 = if cat >= 4 { 0 } else { cat * 12 }
+        for i in 0..12u64 {
+            out.push(all_catalog_emoji(base + i))
+        }
+        return out
+    }
+    for i in 0..48u64 {
+        let kw = EMOJI_KW_LIST[i]
+        let em = all_catalog_emoji(i)
+        if em == q || (try { kw.find(q)? }) is .Ok(_) {
+            out.push(em)
+        }
+    }
+    out
+}
+
+pub fn is_allowed_reaction(emoji: str) -> bool {
+    for r in QUICK_REACTIONS { if r == emoji { return true } }
+    for r in EMOJI_CAT_VEIN { if r == emoji { return true } }
+    for r in EMOJI_CAT_FACES { if r == emoji { return true } }
+    for r in EMOJI_CAT_GAMING { if r == emoji { return true } }
+    for r in EMOJI_CAT_SYMBOLS { if r == emoji { return true } }
+    false
+}
+
+pub fn validate_username(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() < 2 || s.len() > 32 { fail BadInput { reason: "username must be 2-32 bytes" } }
+    s.clone()
+}
+
+pub fn validate_guild_name(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() < 2 || s.len() > 40 { fail BadInput { reason: "server name must be 2-40 bytes" } }
+    s.clone()
+}
+
+pub fn validate_guild_description(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() > 200 { fail BadInput { reason: "la descripción admite máximo 200 bytes" } }
+    s.clone()
+}
+
+pub fn validate_guild_tag(raw: str) -> str fails { BadInput } {
+    let s = raw.trim().upper()
+    if s.is_empty() { return "" }
+    if s.len() < 2 || s.len() > 4 { fail BadInput { reason: "la etiqueta debe tener de 2 a 4 caracteres" } }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let ok = (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+        if !ok { fail BadInput { reason: "la etiqueta solo permite letras y números" } }
+    }
+    s
+}
+
+pub fn validate_role_name(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() < 2 || s.len() > 24 { fail BadInput { reason: "el rol debe tener entre 2 y 24 bytes" } }
+    s.clone()
+}
+
+pub fn normalize_verification_level(raw: str) -> str {
+    let s = raw.trim().lower()
+    if s == "none" || s == "low" || s == "medium" || s == "high" { s } else { "low" }
+}
+
+pub fn sanitize_automod_words(raw: str) -> str {
+    let picked: Vec<str> = []
+    let parts = raw.split(",")
+    for p in parts {
+        if picked.len() >= 20 { break }
+        let w = p.trim().lower()
+        if w.len() < 2 || w.len() > 32 { continue }
+        let dup = false
+        for ex in picked {
+            if ex == w { dup = true; break }
+        }
+        if !dup { picked.push(w) }
+    }
+    let out = ""
+    for i in 0..picked.len() {
+        if i > 0 { out.push(",") }
+        out.push(picked[i])
+    }
+    out
+}
+
+pub fn automod_matched_word(automod_csv: str, body: str) -> Option<str> {
+    let clean = sanitize_automod_words(automod_csv)
+    if clean.is_empty() { return .None }
+    let hay = body.lower()
+    let parts = clean.split(",")
+    for p in parts {
+        let w = p.trim()
+        if w.is_empty() { continue }
+        if (try { hay.find(w)? }) is .Ok(_) {
+            return .Some(w.clone())
+        }
+    }
+    .None
+}
+
+pub fn validate_channel_name(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() < 1 || s.len() > 32 { fail BadInput { reason: "channel name must be 1-32 bytes" } }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        let ok = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_'
+        if !ok { fail BadInput { reason: "channel name allows lowercase letters, digits, - and _" } }
+    }
+    s.clone()
+}
+
+pub fn validate_password(raw: str) -> str fails { BadInput } {
+    if raw.len() < 8 || raw.len() > 128 { fail BadInput { reason: "password must be 8-128 bytes" } }
+    raw.clone()
+}
+
+pub const MAX_UPLOAD_BYTES: u64 = 10_485_760u64
+
+pub const PROFILE_BADGES: [str; 6] = ["founder", "blood", "serum", "voice", "builder", "night"]
+pub const AVATAR_FRAMES: [str; 6] = ["", "crimson", "rose", "emerald", "violet", "ember"]
+pub const PACK_BANNER_IDS: [str; 6] = [
+    "pack:a13_banner_crimson_velvet",
+    "pack:a14_banner_obsidian_glass",
+    "pack:a15_banner_rose_alchemy",
+    "pack:a16_banner_emerald_pulse",
+    "pack:a17_banner_amethyst_vein",
+    "pack:a18_banner_ember_forge",
+]
+pub const PACK_EMBLEM_IDS: [str; 5] = [
+    "pack:a19_guild_emblem_citadel",
+    "pack:a20_guild_emblem_forge",
+    "pack:a21_guild_emblem_nexus",
+    "pack:a22_guild_emblem_sanctum",
+    "pack:a23_guild_emblem_pulse",
+]
+
+pub fn is_valid_pack_banner(raw: str) -> bool {
+    let s = raw.trim()
+    for p in PACK_BANNER_IDS {
+        if p == s { return true }
+    }
+    false
+}
+
+pub fn is_valid_pack_emblem(raw: str) -> bool {
+    let s = raw.trim()
+    for p in PACK_EMBLEM_IDS {
+        if p == s { return true }
+    }
+    false
+}
+
+pub fn effective_display_name(display_name: str, username: str) -> str {
+    let s = display_name.trim()
+    if s.is_empty() { username.clone() } else { s.clone() }
+}
+
+pub fn validate_display_name(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() > 32 { fail BadInput { reason: "el nombre visible admite máximo 32 bytes" } }
+    s.clone()
+}
+
+pub fn validate_pronouns(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() > 32 { fail BadInput { reason: "los pronombres admiten máximo 32 bytes" } }
+    s.clone()
+}
+
+pub fn is_valid_presence(raw: str) -> bool {
+    let s = raw.trim().lower()
+    s == "online" || s == "idle" || s == "dnd" || s == "invisible"
+}
+
+pub fn normalize_presence(raw: str) -> str {
+    let s = raw.trim().lower()
+    if s == "idle" || s == "dnd" || s == "invisible" || s == "online" { s } else { "online" }
+}
+
+pub fn is_valid_avatar_frame(raw: str) -> bool {
+    let s = raw.trim().lower()
+    for f in AVATAR_FRAMES {
+        if f == s { return true }
+    }
+    false
+}
+
+pub fn normalize_avatar_frame(raw: str) -> str {
+    let s = raw.trim().lower()
+    for f in AVATAR_FRAMES {
+        if f == s { return f.clone() }
+    }
+    ""
+}
+
+pub fn sanitize_badges(raw: str) -> str {
+    let picked: Vec<str> = []
+    let parts = raw.split(",")
+    for p in parts {
+        if picked.len() >= 4 { break }
+        let tok = p.trim().lower()
+        let allowed = false
+        for b in PROFILE_BADGES {
+            if b == tok { allowed = true; break }
+        }
+        if !allowed { continue }
+        let dup = false
+        for ex in picked {
+            if ex == tok { dup = true; break }
+        }
+        if !dup {
+            picked.push(tok)
+        }
+    }
+    let out = ""
+    for i in 0..picked.len() {
+        if i > 0 { out.push(",") }
+        out.push(picked[i])
+    }
+    out
+}
+
+pub fn has_badge(csv: str, badge_id: str) -> bool {
+    let target = badge_id.trim().lower()
+    if target.is_empty() { return false }
+    let parts = csv.split(",")
+    for p in parts {
+        if p.trim().lower() == target { return true }
+    }
+    false
+}
+
+pub fn toggle_badge_csv(csv: str, badge_id: str) -> str {
+    let target = badge_id.trim().lower()
+    let clean = sanitize_badges(csv)
+    let picked: Vec<str> = []
+    let removed = false
+    if !clean.is_empty() {
+        let parts = clean.split(",")
+        for p in parts {
+            let tok = p.trim().lower()
+            if tok == target {
+                removed = true
+            } else if !tok.is_empty() {
+                picked.push(tok)
+            }
+        }
+    }
+    if !removed && picked.len() < 4 {
+        let allowed = false
+        for b in PROFILE_BADGES {
+            if b == target { allowed = true; break }
+        }
+        if allowed { picked.push(target) }
+    }
+    let out = ""
+    for i in 0..picked.len() {
+        if i > 0 { out.push(",") }
+        out.push(picked[i])
+    }
+    out
+}
+
+pub fn is_valid_role(role: str) -> bool {
+    role == "owner" || role == "admin" || role == "member"
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+pub fn validate_accent_hex(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.is_empty() { return "" }
+    if s.len() != 7 || s.byte(0) != '#' {
+        fail BadInput { reason: "accent color must be #RRGGBB or empty" }
+    }
+    for i in 1..7u64 {
+        if !is_hex_byte(s.byte(i)) {
+            fail BadInput { reason: "accent color must be #RRGGBB or empty" }
+        }
+    }
+    s.upper()
+}
+
+pub fn sanitize_filename(raw: str) -> str {
+    let s = raw.trim()
+    let last_sep: u64 = 0
+    let has_sep = false
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == '/' || b == '\\' {
+            last_sep = i + 1
+            has_sep = true
+        }
+    }
+    let base = if has_sep && last_sep < s.len() { s[last_sep..s.len()].clone() } else { s.clone() }
+    let out = std.bytes.Bytes.new()
+    for i in 0..base.len() {
+        if out.len() >= 120 { break }
+        let b = base.byte(i)
+        let ok = b >= 32 && b < 127 && b != '"' && b != '\'' && b != ':' && b != '*' && b != '?' && b != '<' && b != '>' && b != '|'
+        out.push_byte(if ok { b } else { '_' })
+    }
+    let res = (out.to_str() ?? "").trim().clone()
+    if res.is_empty() || res == "." || res == ".." { return "file.bin" }
+    res
+}
+
+pub fn validate_message_body(raw: str) -> str fails { BadInput } {
+    let s = raw.trim()
+    if s.len() == 0 || s.len() > 4000 { fail BadInput { reason: "message must be 1-4000 bytes" } }
+    s.clone()
+}
+
+pub fn parse_invite_bundle(raw: str) -> Option<(str, str)> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+
+    if (try { s.find("|")? }) is .Ok(pos) {
+        let left = s[0..pos].trim().clone()
+        let right = s[(pos + 1)..s.len()].trim().clone()
+        if !left.is_empty() && !right.is_empty() {
+            let url = if left.starts_with("http://") || left.starts_with("https://") { left } else {
+                let p = "http://"
+                p.push(left)
+                p
+            }
+            return .Some((url, right))
+        }
+    }
+
+    if s.starts_with("vein://") {
+        let rest = s[7..s.len()]
+        if (try { rest.find("/")? }) is .Ok(sl) {
+            let host = rest[0..sl].trim().clone()
+            let code = rest[(sl + 1)..rest.len()].trim().clone()
+            if !host.is_empty() && !code.is_empty() {
+                let scheme = if host.starts_with("127.") || host.starts_with("localhost") { "http://" } else { "https://" }
+                let u = scheme.clone()
+                u.push(host)
+                return .Some((u, code))
+            }
+        }
+    }
+
+    if s.starts_with("http://") || s.starts_with("https://") {
+        if (try { s.find("#")? }) is .Ok(hp) {
+            let u = s[0..hp].trim().clone()
+            let code = s[(hp + 1)..s.len()].trim().clone()
+            if !u.is_empty() && !code.is_empty() {
+                return .Some((u, code))
+            }
+        }
+        if (try { s.find("?invite=")? }) is .Ok(qp) {
+            let u = s[0..qp].trim().clone()
+            let tail = s[(qp + 8)..s.len()]
+            let code = match (try { tail.find("&")? }) {
+                .Ok(amp) => tail[0..amp].trim().clone()
+                .Err(_) => tail.trim().clone()
+            }
+            if !u.is_empty() && !code.is_empty() {
+                return .Some((u, code))
+            }
+        }
+    }
+
+    .None
+}
+
+@derive(std.Eq, std.Show)
+pub struct BadInput {
+    pub reason: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UserInfo {
+    pub id: i64,
+    pub username: str,
+    pub online: bool = false,
+    pub role: str = "member",
+    pub banned: bool = false,
+    pub display_name: str = "",
+    pub pronouns: str = "",
+    pub presence_status: str = "online",
+    pub bio: str = "",
+    pub status_text: str = "",
+    pub accent_hex: str = "",
+    pub avatar_id: str = "",
+    pub banner_id: str = "",
+    pub banner_hex: str = "",
+    pub avatar_frame: str = "",
+    pub badges: str = "",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct Guild {
+    pub id: i64,
+    pub name: str,
+    pub description: str = "",
+    pub icon_id: str = "",
+    pub banner_id: str = "",
+    pub banner_hex: str = "",
+    pub accent_hex: str = "",
+    pub tag: str = "",
+    pub tag_hex: str = "",
+    pub automod_words: str = "",
+    pub verification_level: str = "low",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct GuildMember {
+    pub guild_id: i64,
+    pub user_id: i64,
+    pub role: str = "member",
+    pub banned: bool = false,
+    pub custom_role_id: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct GuildRole {
+    pub id: i64,
+    pub guild_id: i64,
+    pub name: str,
+    pub color_hex: str = "#E8B4A0",
+    pub is_admin: bool = false,
+    pub position: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateGuildRoleRequest {
+    pub name: str,
+    pub color_hex: str = "#E8B4A0",
+    pub is_admin: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct AssignCustomRoleRequest {
+    pub custom_role_id: i64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct GuildInvite {
+    pub code: str,
+    pub guild_id: i64,
+    pub creator_id: i64,
+    pub creator_name: str,
+    pub max_uses: i64 = 0,
+    pub uses: i64 = 0,
+    pub created_at_ms: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateInviteRequest {
+    pub max_uses: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct AuditLogEntry {
+    pub id: i64,
+    pub guild_id: i64,
+    pub actor_id: i64,
+    pub actor_name: str,
+    pub action: str,
+    pub target: str = "",
+    pub detail: str = "",
+    pub created_at_ms: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct AuditLogsResponse {
+    pub entries: Vec<AuditLogEntry>,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct GuildRolesResponse {
+    pub roles: Vec<GuildRole>,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct GuildInvitesResponse {
+    pub invites: Vec<GuildInvite>,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct JoinInviteResponse {
+    pub guild: Guild,
+    pub channels: Vec<Channel>,
+    pub membership: GuildMember,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct VoiceParticipant {
+    pub channel_id: i64,
+    pub user_id: i64,
+    pub username: str,
+    pub muted: bool = false,
+    pub deafened: bool = false,
+    pub speaking: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct VoiceJoinRequest {
+    pub channel_id: i64,
+    pub muted: bool = false,
+    pub deafened: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct VoiceWsControl {
+    pub op: str,
+    pub muted: bool = false,
+    pub deafened: bool = false,
+    pub speaking: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct Channel {
+    pub id: i64,
+    pub guild_id: i64,
+    pub name: str,
+    pub topic: str = "",
+    pub kind: str = "text",
+    pub dm_peer_id: i64 = 0,
+    pub dm_peer_name: str = "",
+    pub unread: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ReactionSummary {
+    pub emoji: str,
+    pub count: i64,
+    pub reacted_by_me: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct Attachment {
+    pub id: str,
+    pub filename: str,
+    pub content_type: str,
+    pub size_bytes: i64,
+    pub is_image: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct Message {
+    pub id: i64,
+    pub channel_id: i64,
+    pub author_id: i64,
+    pub author_name: str,
+    pub body: str,
+    pub created_at_ms: i64,
+    pub edited: bool = false,
+    pub reply_to_id: i64 = 0,
+    pub reply_author: str = "",
+    pub reply_preview: str = "",
+    pub pinned: bool = false,
+    pub client_msg_id: str = "",
+    pub reactions: Vec<ReactionSummary> = [],
+    pub attachments: Vec<Attachment> = [],
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct RegisterRequest {
+    pub username: str,
+    pub password: str,
+    pub invite_code: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct LoginRequest {
+    pub username: str,
+    pub password: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct AuthResponse {
+    pub token: str,
+    pub user_id: i64,
+    pub username: str,
+    pub role: str = "member",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UpdateRoleRequest {
+    pub role: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct BanMemberRequest {
+    pub banned: bool,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct OpenDmRequest {
+    pub user_id: i64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct MarkReadRequest {
+    pub last_message_id: i64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UpdateGuildRequest {
+    pub name: str,
+    pub description: str = "",
+    pub icon_id: str = "",
+    pub banner_id: str = "",
+    pub banner_hex: str = "",
+    pub accent_hex: str = "",
+    pub tag: str = "",
+    pub tag_hex: str = "",
+    pub automod_words: str = "",
+    pub verification_level: str = "low",
+    pub update_customization: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UpdateChannelRequest {
+    pub name: str,
+    pub topic: str = "",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct SearchHit {
+    pub channel_id: i64,
+    pub guild_id: i64,
+    pub channel_name: str,
+    pub kind: str = "text",
+    pub message: Message,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct SearchResponse {
+    pub results: Vec<SearchHit>,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct BootstrapResponse {
+    pub me: UserInfo,
+    pub guilds: Vec<Guild>,
+    pub channels: Vec<Channel>,
+    pub members: Vec<UserInfo>,
+    pub guild_members: Vec<GuildMember> = [],
+    pub guild_roles: Vec<GuildRole> = [],
+    pub voice_states: Vec<VoiceParticipant> = [],
+    pub invite_code: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct MessagesResponse {
+    pub messages: Vec<Message>,
+    pub has_more: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateMessageRequest {
+    pub body: str,
+    pub reply_to_id: i64 = 0,
+    pub attachment_ids: Vec<str> = [],
+    pub client_msg_id: str = "",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UpdateProfileRequest {
+    pub display_name: str = "",
+    pub pronouns: str = "",
+    pub presence_status: str = "online",
+    pub bio: str = "",
+    pub status_text: str = "",
+    pub accent_hex: str = "",
+    pub avatar_id: str = "",
+    pub banner_id: str = "",
+    pub banner_hex: str = "",
+    pub avatar_frame: str = "",
+    pub badges: str = "",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct QuickStatusRequest {
+    pub presence_status: str = "",
+    pub status_text: str = "",
+    pub update_status_text: bool = false,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct AccountInfoResponse {
+    pub user_id: i64,
+    pub username: str,
+    pub display_name: str = "",
+    pub role: str = "member",
+    pub active_sessions: i64 = 1,
+    pub created_at_ms: i64 = 0,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct UpdateUsernameRequest {
+    pub username: str,
+    pub current_password: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ChangePasswordRequest {
+    pub current_password: str,
+    pub new_password: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct RevokeSessionsResponse {
+    pub revoked: i64,
+    pub active_sessions: i64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct EditMessageRequest {
+    pub body: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ToggleReactionRequest {
+    pub emoji: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ToggleReactionResponse {
+    pub message_id: i64,
+    pub emoji: str,
+    pub active: bool,
+    pub count: i64,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateGuildRequest {
+    pub name: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateGuildResponse {
+    pub guild: Guild,
+    pub channel: Channel,
+    pub voice_channel: Option<Channel> = .None,
+    pub membership: Option<GuildMember> = .None,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct CreateChannelRequest {
+    pub name: str,
+    pub topic: str = "",
+    pub kind: str = "text",
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ErrorResponse {
+    pub error: str,
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct ServerEvent {
+    pub kind: str,
+    pub guild_id: i64 = 0,
+    pub channel_id: i64 = 0,
+    pub message_id: i64 = 0,
+    pub user_id: i64 = 0,
+    pub username: str = "",
+    pub emoji: str = "",
+    pub active: bool = false,
+    pub count: i64 = 0,
+    pub online: bool = false,
+    pub message: Option<Message> = .None,
+    pub guild: Option<Guild> = .None,
+    pub channel: Option<Channel> = .None,
+    pub member: Option<UserInfo> = .None,
+    pub guild_member: Option<GuildMember> = .None,
+    pub guild_role: Option<GuildRole> = .None,
+    pub role_id: i64 = 0,
+    pub voice_participants: Vec<VoiceParticipant> = [],
+}
+
+pub fn ServerEvent.message_created(move message: Message) -> ServerEvent {
+    let channel_id = message.channel_id
+    let message_id = message.id
+    ServerEvent { kind: "message_created", channel_id, message_id, message: .Some(move message) }
+}
+
+pub fn ServerEvent.message_updated(move message: Message) -> ServerEvent {
+    let channel_id = message.channel_id
+    let message_id = message.id
+    ServerEvent { kind: "message_updated", channel_id, message_id, message: .Some(move message) }
+}
+
+pub fn ServerEvent.message_deleted(channel_id: i64, message_id: i64) -> ServerEvent {
+    ServerEvent { kind: "message_deleted", channel_id, message_id }
+}
+
+pub fn ServerEvent.reaction_toggled(
+    channel_id: i64,
+    message_id: i64,
+    emoji: str,
+    user_id: i64,
+    active: bool,
+    count: i64,
+) -> ServerEvent {
+    ServerEvent { kind: "reaction_toggled", channel_id, message_id, user_id, emoji: emoji.clone(), active, count }
+}
+
+pub fn ServerEvent.presence_changed(user_id: i64, username: str, online: bool) -> ServerEvent {
+    ServerEvent { kind: "presence_changed", user_id, username: username.clone(), online }
+}
+
+pub fn ServerEvent.guild_created(move guild: Guild, move channel: Channel) -> ServerEvent {
+    let channel_id = channel.id
+    ServerEvent { kind: "guild_created", channel_id, guild: .Some(move guild), channel: .Some(move channel) }
+}
+
+pub fn ServerEvent.channel_created(move channel: Channel) -> ServerEvent {
+    let channel_id = channel.id
+    ServerEvent { kind: "channel_created", channel_id, channel: .Some(move channel) }
+}
+
+pub fn ServerEvent.member_updated(move member: UserInfo) -> ServerEvent {
+    let user_id = member.id
+    let username = member.username.clone()
+    ServerEvent { kind: "member_updated", user_id, username, member: .Some(move member) }
+}
+
+pub fn ServerEvent.typing(channel_id: i64, user_id: i64, username: str) -> ServerEvent {
+    ServerEvent { kind: "typing", channel_id, user_id, username: username.clone() }
+}
+
+pub fn ServerEvent.guild_updated(move guild: Guild) -> ServerEvent {
+    let guild_id = guild.id
+    ServerEvent { kind: "guild_updated", guild_id, guild: .Some(move guild) }
+}
+
+pub fn ServerEvent.guild_deleted(guild_id: i64) -> ServerEvent {
+    ServerEvent { kind: "guild_deleted", guild_id }
+}
+
+pub fn ServerEvent.channel_updated(move channel: Channel) -> ServerEvent {
+    let guild_id = channel.guild_id
+    let channel_id = channel.id
+    ServerEvent { kind: "channel_updated", guild_id, channel_id, channel: .Some(move channel) }
+}
+
+pub fn ServerEvent.channel_deleted(guild_id: i64, channel_id: i64) -> ServerEvent {
+    ServerEvent { kind: "channel_deleted", guild_id, channel_id }
+}
+
+pub fn ServerEvent.guild_member_updated(move gm: GuildMember) -> ServerEvent {
+    let guild_id = gm.guild_id
+    let user_id = gm.user_id
+    ServerEvent { kind: "guild_member_updated", guild_id, user_id, guild_member: .Some(move gm) }
+}
+
+pub fn ServerEvent.guild_role_created(move role: GuildRole) -> ServerEvent {
+    let guild_id = role.guild_id
+    let role_id = role.id
+    ServerEvent { kind: "guild_role_created", guild_id, role_id, guild_role: .Some(move role) }
+}
+
+pub fn ServerEvent.guild_role_deleted(guild_id: i64, role_id: i64) -> ServerEvent {
+    ServerEvent { kind: "guild_role_deleted", guild_id, role_id }
+}
+
+pub fn ServerEvent.voice_state(channel_id: i64, move participants: Vec<VoiceParticipant>) -> ServerEvent {
+    ServerEvent { kind: "voice_state", channel_id, voice_participants: move participants }
+}
+
+pub fn avatar_initial(username: str) -> str {
+    let s = username.trim()
+    if s.is_empty() { return "?" }
+    let b0 = s.byte(0)
+    if b0 >= 'a' && b0 <= 'z' {
+        let u = std.bytes.Bytes.new()
+        u.push_byte(b0 - 32)
+        return u.to_str() ?? "?"
+    }
+    let decoded = std.text.decode_char(s, 0)
+    if decoded.len > 0 && decoded.len <= s.len() {
+        return s[0..decoded.len].clone()
+    }
+    "?"
+}

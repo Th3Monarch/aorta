@@ -1,0 +1,214 @@
+namespace shared
+
+test "allowed reactions match curated 12" {
+    assert QUICK_REACTIONS.len() == 12
+    assert is_allowed_reaction("👍")
+    assert is_allowed_reaction("✨")
+    assert !is_allowed_reaction("🦄")
+    assert !is_allowed_reaction("")
+}
+
+test "validation helpers enforce limits and format" {
+    assert (validate_username("  alice  ") catch { BadInput { .. } => "" }) == "alice"
+    let short_ok = try { let _ = validate_username("a")?; true } catch { BadInput { .. } => false }
+    assert !short_ok
+    assert (validate_channel_name("ui-polish_2") catch { BadInput { .. } => "" }) == "ui-polish_2"
+    let bad_ch = try { let _ = validate_channel_name("Bad Name")?; true } catch { BadInput { .. } => false }
+    assert !bad_ch
+    assert (validate_message_body(" hello ") catch { BadInput { .. } => "" }) == "hello"
+    let empty_msg = try { let _ = validate_message_body("   ")?; true } catch { BadInput { .. } => false }
+    assert !empty_msg
+}
+
+test "server event json round-trips" {
+    let msg = Message {
+        id: 7,
+        channel_id: 2,
+        author_id: 1,
+        author_name: "ada",
+        body: "Hello **Vein**",
+        created_at_ms: 1700000000000,
+        edited: true,
+        reactions: [ReactionSummary { emoji: "🔥", count: 3, reacted_by_me: true }],
+    }
+    let ev = ServerEvent.message_created(move msg)
+    let encoded = std.json.encode<ServerEvent>(ev)
+    let decoded = std.json.decode<ServerEvent>(encoded)?
+    assert decoded.kind == "message_created"
+    assert decoded.channel_id == 2
+    assert decoded.message_id == 7
+    let .Some(dm) = decoded.message else { assert false; return }
+    assert dm.author_name == "ada"
+    assert dm.edited
+    assert dm.reactions.len() == 1
+    assert dm.reactions[0].emoji == "🔥"
+}
+
+test "avatar initial uppercases ascii" {
+    assert avatar_initial("monarca") == "M"
+    assert avatar_initial("  ada") == "A"
+    assert avatar_initial("") == "?"
+}
+
+test "password and role validation and member_updated round-trip" {
+    let short_pw = try { let _ = validate_password("1234567")?; true } catch { BadInput { .. } => false }
+    assert !short_pw
+    let spaced_pw = validate_password("my pass 123") catch { BadInput { .. } => "" }
+    assert spaced_pw == "my pass 123"
+    assert is_valid_role("owner")
+    assert is_valid_role("admin")
+    assert is_valid_role("member")
+    assert !is_valid_role("superadmin")
+
+    let ev = ServerEvent.member_updated(UserInfo { id: 9, username: "cara", online: true, role: "admin" })
+    let decoded = std.json.decode<ServerEvent>(std.json.encode<ServerEvent>(ev))?
+    assert decoded.kind == "member_updated"
+    assert decoded.user_id == 9
+    let .Some(mem) = decoded.member else { assert false; return }
+    assert mem.role == "admin" && mem.username == "cara"
+}
+
+test "hito 2 channel dm, reply, pinned, search, and events round-trip" {
+    let ch = Channel { id: 9, guild_id: 0, name: "bob", kind: "dm", dm_peer_id: 2, dm_peer_name: "bob", unread: 4 }
+    let ch2 = std.json.decode<Channel>(std.json.encode<Channel>(ch))?
+    assert ch2.kind == "dm" && ch2.dm_peer_id == 2 && ch2.unread == 4
+
+    let msg = Message {
+        id: 5,
+        channel_id: 9,
+        author_id: 1,
+        author_name: "alice",
+        body: "replying @bob",
+        created_at_ms: 100,
+        reply_to_id: 3,
+        reply_author: "bob",
+        reply_preview: "original",
+        pinned: true,
+    }
+    let sr = SearchResponse {
+        results: [SearchHit { channel_id: 9, guild_id: 0, channel_name: "bob", kind: "dm", message: msg }],
+    }
+    let sr2 = std.json.decode<SearchResponse>(std.json.encode<SearchResponse>(sr))?
+    assert sr2.results.len() == 1 && sr2.results[0].message.pinned && sr2.results[0].message.reply_to_id == 3
+
+    let t = std.json.decode<ServerEvent>(std.json.encode<ServerEvent>(ServerEvent.typing(9, 2, "bob")))?
+    assert t.kind == "typing" && t.channel_id == 9 && t.username == "bob"
+    let gu = std.json.decode<ServerEvent>(std.json.encode<ServerEvent>(ServerEvent.guild_updated(Guild { id: 1, name: "Renamed" })))?
+    assert gu.kind == "guild_updated" && gu.guild_id == 1
+    let cd = std.json.decode<ServerEvent>(std.json.encode<ServerEvent>(ServerEvent.channel_deleted(1, 3)))?
+    assert cd.kind == "channel_deleted" && cd.guild_id == 1 && cd.channel_id == 3
+}
+
+test "hito 3 accent validation, filename sanitization, and attachment round-trip" {
+    assert (validate_accent_hex("") catch { BadInput { .. } => "err" }) == ""
+    assert (validate_accent_hex("#e0122f") catch { BadInput { .. } => "err" }) == "#E0122F"
+    let bad_hex = try { let _ = validate_accent_hex("red")?; true } catch { BadInput { .. } => false }
+    assert !bad_hex
+    assert sanitize_filename(r#"C:\Users\Monarca\photo:1.png"#) == "photo_1.png"
+    assert sanitize_filename("../secret/doc.pdf") == "doc.pdf"
+
+    let att = Attachment { id: "abc123", filename: "shot.png", content_type: "image/png", size_bytes: 4096, is_image: true }
+    let msg = Message {
+        id: 1, channel_id: 2, author_id: 3, author_name: "ada", body: "", created_at_ms: 99,
+        attachments: [att],
+    }
+    let decoded = std.json.decode<Message>(std.json.encode<Message>(msg))?
+    assert decoded.attachments.len() == 1 && decoded.attachments[0].is_image && decoded.attachments[0].filename == "shot.png"
+
+    let prof = UpdateProfileRequest { bio: "dev", status_text: "shipping", accent_hex: "#E8B4A0", avatar_id: "abc123" }
+    let p2 = std.json.decode<UpdateProfileRequest>(std.json.encode<UpdateProfileRequest>(prof))?
+    assert p2.accent_hex == "#E8B4A0" && p2.avatar_id == "abc123"
+}
+
+test "parse_invite_bundle supports hash, query, vein://, and pipe formats" {
+    assert parse_invite_bundle("https://chat.example.com#abc123") == .Some(("https://chat.example.com", "abc123"))
+    assert parse_invite_bundle("http://127.0.0.1:8787?invite=vein-dev&x=1") == .Some(("http://127.0.0.1:8787", "vein-dev"))
+    assert parse_invite_bundle("vein://chat.example.com/room42") == .Some(("https://chat.example.com", "room42"))
+    assert parse_invite_bundle("vein://127.0.0.1:8787/dev") == .Some(("http://127.0.0.1:8787", "dev"))
+    assert parse_invite_bundle("chat.example.com|k99") == .Some(("http://chat.example.com", "k99"))
+    assert parse_invite_bundle("just-a-code") is .None
+}
+
+test "profile customization validators, badges, and DTO defaults" {
+    assert effective_display_name("  Monarca  ", "m0_narca") == "Monarca"
+    assert effective_display_name("   ", "m0_narca") == "m0_narca"
+    assert (validate_display_name("  Monarca ") catch { BadInput { .. } => "err" }) == "Monarca"
+    let too_long_dn = try { let _ = validate_display_name("123456789012345678901234567890123")?; true } catch { BadInput { .. } => false }
+    assert !too_long_dn
+    assert (validate_pronouns("Él/ellos") catch { BadInput { .. } => "err" }) == "Él/ellos"
+
+    assert is_valid_presence("online") && is_valid_presence("idle") && is_valid_presence("dnd") && is_valid_presence("invisible")
+    assert !is_valid_presence("away")
+    assert normalize_presence("DND") == "dnd"
+    assert normalize_presence("bogus") == "online"
+
+    assert is_valid_avatar_frame("") && is_valid_avatar_frame("crimson") && is_valid_avatar_frame("violet")
+    assert !is_valid_avatar_frame("gold")
+    assert normalize_avatar_frame("ROSE") == "rose"
+    assert normalize_avatar_frame("unknown") == ""
+
+    assert sanitize_badges("founder, invalid, BLOOD, founder, serum, voice, night") == "founder,blood,serum,voice"
+    assert has_badge("founder,blood", "BLOOD")
+    assert !has_badge("founder,blood", "night")
+    assert toggle_badge_csv("founder,blood", "serum") == "founder,blood,serum"
+    assert toggle_badge_csv("founder,blood", "founder") == "blood"
+    // Caps at 4 badges when trying to add a 5th.
+    assert toggle_badge_csv("founder,blood,serum,voice", "night") == "founder,blood,serum,voice"
+
+    // Legacy UserInfo JSON without new fields deserializes with defaults.
+    let legacy = std.json.decode<UserInfo>(r#"{"id":1,"username":"old"}"#)?
+    assert legacy.presence_status == "online" && legacy.display_name == "" && legacy.badges == ""
+}
+
+test "guild customization validators, tag, automod, and legacy DTO defaults" {
+    assert (validate_guild_description("  Santuario Vein  ") catch { BadInput { .. } => "err" }) == "Santuario Vein"
+    assert (validate_guild_tag("vein") catch { BadInput { .. } => "err" }) == "VEIN"
+    assert (validate_guild_tag("") catch { BadInput { .. } => "err" }) == ""
+    let bad_tag_short = try { let _ = validate_guild_tag("A")?; true } catch { BadInput { .. } => false }
+    assert !bad_tag_short
+    let bad_tag_sym = try { let _ = validate_guild_tag("V-N")?; true } catch { BadInput { .. } => false }
+    assert !bad_tag_sym
+    assert (validate_role_name("  VIP  ") catch { BadInput { .. } => "err" }) == "VIP"
+    assert normalize_verification_level("HIGH") == "high"
+    assert normalize_verification_level("unknown") == "low"
+
+    assert sanitize_automod_words("Spam, a, SCAM, spam, estafa") == "spam,scam,estafa"
+    assert automod_matched_word("spam,scam", "Esto es SPAM gratis") == .Some("spam")
+    assert automod_matched_word("spam,scam", "Hola equipo!") is .None
+
+    let legacy_g = std.json.decode<Guild>(r#"{"id":1,"name":"Vein HQ"}"#)?
+    assert legacy_g.tag == "" && legacy_g.verification_level == "low"
+}
+
+test "expanded 48-emoji catalog allowlist and Spanish keyword search" {
+    assert is_allowed_reaction("🩸")
+    assert is_allowed_reaction("✅")
+    assert is_allowed_reaction("🐒")
+    assert is_allowed_reaction("🎮")
+    assert is_allowed_reaction("👑")
+    assert search_emojis("", 0).len() == 12
+    assert search_emojis("", 2).len() == 12
+    let fire = search_emojis("fuego", 0)
+    assert fire.len() >= 1 && fire[0] == "🔥"
+    let blood = search_emojis("sangre", 0)
+    assert blood.len() >= 1 && blood[0] == "🩸"
+    let game = search_emojis("juego", 0)
+    assert game.len() >= 1 && game[0] == "🎮"
+}
+
+test "32-asset pack presets and ember avatar frame validators" {
+    assert AVATAR_FRAMES.len() == 6
+    assert is_valid_avatar_frame("ember")
+    assert normalize_avatar_frame("EMBER") == "ember"
+
+    assert PACK_BANNER_IDS.len() == 6
+    assert is_valid_pack_banner("pack:a13_banner_crimson_velvet")
+    assert is_valid_pack_banner("pack:a18_banner_ember_forge")
+    assert !is_valid_pack_banner("pack:a99_nope")
+    assert !is_valid_pack_banner("a13_banner_crimson_velvet")
+
+    assert PACK_EMBLEM_IDS.len() == 5
+    assert is_valid_pack_emblem("pack:a19_guild_emblem_citadel")
+    assert is_valid_pack_emblem("pack:a23_guild_emblem_pulse")
+    assert !is_valid_pack_emblem("pack:a13_banner_crimson_velvet")
+}

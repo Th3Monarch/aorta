@@ -1,0 +1,140 @@
+namespace client
+
+@derive(std.Eq, std.Show)
+pub struct MdSpan {
+    pub text: str,
+    pub bold: bool = false,
+    pub italic: bool = false,
+    pub code: bool = false,
+    pub is_link: bool = false,
+}
+
+@derive(std.Eq, std.Show)
+pub enum MdBlock {
+    Paragraph { spans: Vec<MdSpan> },
+    Heading { level: u64, spans: Vec<MdSpan> },
+    CodeBlock { lang: str, code: str },
+    Quote { spans: Vec<MdSpan> },
+}
+
+priv fn decode_lossy(bytes: [u8]) -> str {
+    std.text.from_utf8_slice(bytes) catch {
+        _ => std.text.from_utf8_lossy(bytes)
+    }
+}
+
+priv fn parse_inline_spans(bytes: [u8], mut inlines: md.Inlines) -> Vec<MdSpan> {
+    let spans: Vec<MdSpan> = []
+    let bold_depth: u64 = 0
+    let italic_depth: u64 = 0
+    let link_depth: u64 = 0
+
+    inlines.parse(bytes) { ev =>
+        match ev {
+            .Text { text } => {
+                if text.len() > 0 {
+                    spans.push(MdSpan {
+                        text: decode_lossy(text),
+                        bold: bold_depth > 0,
+                        italic: italic_depth > 0,
+                        code: false,
+                        is_link: link_depth > 0,
+                    })
+                }
+            }
+            .Code { text } => {
+                if text.len() > 0 {
+                    spans.push(MdSpan {
+                        text: decode_lossy(text),
+                        bold: false,
+                        italic: false,
+                        code: true,
+                        is_link: link_depth > 0,
+                    })
+                }
+            }
+            .Autolink { kind: _, text, safe: _ } => {
+                if text.len() > 0 {
+                    spans.push(MdSpan {
+                        text: decode_lossy(text),
+                        bold: bold_depth > 0,
+                        italic: italic_depth > 0,
+                        code: false,
+                        is_link: true,
+                    })
+                }
+            }
+            .Open { tag } => {
+                match tag {
+                    .Strong => bold_depth += 1
+                    .Em => italic_depth += 1
+                    _ => ()
+                }
+            }
+            .Close { tag } => {
+                match tag {
+                    .Strong => if bold_depth > 0 { bold_depth -= 1 }
+                    .Em => if italic_depth > 0 { italic_depth -= 1 }
+                    _ => ()
+                }
+            }
+            .Link { dest: _, title: _, safe: _ } => link_depth += 1
+            .EndLink => if link_depth > 0 { link_depth -= 1 }
+            .Break { kind: _ } => spans.push(MdSpan { text: "\n" })
+            .Html { text } => {
+                if text.len() > 0 { spans.push(MdSpan { text: decode_lossy(text) }) }
+            }
+            _ => ()
+        }
+    }
+    spans
+}
+
+pub fn parse_markdown(src: str) -> Vec<MdBlock> {
+    if src.trim().is_empty() { return [] }
+    let blocks: Vec<MdBlock> = []
+    let quote_depth: u64 = 0
+
+    md.parse_events(src, .Gfm) { batch, mut inlines =>
+        let events = batch.events
+        let text = batch.text
+        for ev in events {
+            match ev {
+                .Quote { count } => quote_depth += count
+                .EndQuote { count } => {
+                    quote_depth = if count >= quote_depth { 0 } else { quote_depth - count }
+                }
+                .Heading { level, text: span } => {
+                    let slice = span.slice(text)
+                    let spans = parse_inline_spans(slice, mut inlines)
+                    if spans.len() > 0 {
+                        blocks.push(MdBlock.Heading { level, spans })
+                    }
+                }
+                .Para { text: span, parent: _ } => {
+                    let slice = span.slice(text)
+                    let spans = parse_inline_spans(slice, mut inlines)
+                    if spans.len() > 0 {
+                        if quote_depth > 0 {
+                            blocks.push(MdBlock.Quote { spans })
+                        } else {
+                            blocks.push(MdBlock.Paragraph { spans })
+                        }
+                    }
+                }
+                .Code { info, text: span } => {
+                    let lang = decode_lossy(info.slice(text)).trim().clone()
+                    let raw = decode_lossy(span.slice(text))
+                    let trimmed = if raw.ends_with("\n") { raw[0..(raw.len() - 1)].clone() } else { raw }
+                    blocks.push(MdBlock.CodeBlock { lang, code: trimmed })
+                }
+                _ => ()
+            }
+        }
+    }
+
+    if blocks.len() == 0 {
+        blocks.push(MdBlock.Paragraph { spans: [MdSpan { text: src.clone() }] })
+    }
+    blocks
+}

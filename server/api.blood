@@ -1,0 +1,1309 @@
+namespace server
+
+priv const ROUTE_HEALTH: u32 = 1
+priv const ROUTE_REGISTER: u32 = 2
+priv const ROUTE_LOGIN: u32 = 3
+priv const ROUTE_LOGOUT: u32 = 4
+priv const ROUTE_BOOTSTRAP: u32 = 5
+priv const ROUTE_LIST_MESSAGES: u32 = 6
+priv const ROUTE_CREATE_MESSAGE: u32 = 7
+priv const ROUTE_EDIT_MESSAGE: u32 = 8
+priv const ROUTE_DELETE_MESSAGE: u32 = 9
+priv const ROUTE_TOGGLE_REACTION: u32 = 10
+priv const ROUTE_CREATE_GUILD: u32 = 11
+priv const ROUTE_CREATE_CHANNEL: u32 = 12
+priv const ROUTE_UPDATE_ROLE: u32 = 13
+priv const ROUTE_BAN_MEMBER: u32 = 14
+priv const ROUTE_WS: u32 = 15
+priv const ROUTE_OPEN_DM: u32 = 16
+priv const ROUTE_MARK_READ: u32 = 17
+priv const ROUTE_TYPING: u32 = 18
+priv const ROUTE_LIST_PINS: u32 = 19
+priv const ROUTE_TOGGLE_PIN: u32 = 20
+priv const ROUTE_SEARCH: u32 = 21
+priv const ROUTE_UPDATE_GUILD: u32 = 22
+priv const ROUTE_DELETE_GUILD: u32 = 23
+priv const ROUTE_UPDATE_CHANNEL: u32 = 24
+priv const ROUTE_DELETE_CHANNEL: u32 = 25
+priv const ROUTE_UPLOAD: u32 = 26
+priv const ROUTE_DOWNLOAD: u32 = 27
+priv const ROUTE_UPDATE_PROFILE: u32 = 28
+priv const ROUTE_UPDATE_GUILD_ROLE: u32 = 29
+priv const ROUTE_BAN_GUILD_MEMBER: u32 = 30
+priv const ROUTE_VOICE_JOIN: u32 = 31
+priv const ROUTE_VOICE_LEAVE: u32 = 32
+priv const ROUTE_LEAVE_GUILD: u32 = 33
+priv const ROUTE_QUICK_STATUS: u32 = 34
+priv const ROUTE_ACCOUNT_INFO: u32 = 35
+priv const ROUTE_UPDATE_USERNAME: u32 = 36
+priv const ROUTE_CHANGE_PASSWORD: u32 = 37
+priv const ROUTE_REVOKE_OTHER_SESSIONS: u32 = 38
+priv const ROUTE_LIST_GUILD_ROLES: u32 = 39
+priv const ROUTE_CREATE_GUILD_ROLE: u32 = 40
+priv const ROUTE_DELETE_GUILD_ROLE: u32 = 41
+priv const ROUTE_ASSIGN_CUSTOM_ROLE: u32 = 42
+priv const ROUTE_LIST_GUILD_INVITES: u32 = 43
+priv const ROUTE_CREATE_GUILD_INVITE: u32 = 44
+priv const ROUTE_DELETE_GUILD_INVITE: u32 = 45
+priv const ROUTE_JOIN_INVITE: u32 = 46
+priv const ROUTE_LIST_AUDIT_LOGS: u32 = 47
+
+priv const AUTH_RATE_LIMIT: u64 = 12
+priv const AUTH_RATE_WINDOW_MS: i64 = 60_000
+priv const UPLOAD_RATE_LIMIT: u64 = 20
+priv const UPLOAD_RATE_WINDOW_MS: i64 = 60_000
+
+priv fn make_token() -> str needs { std.sys.Random } {
+    let bytes = std.sys.Random.bytes(24) catch { _ => return "" }
+    bytes_to_hex(bytes.view_of())
+}
+
+priv fn json_err(status: u16, msg: str) -> http.Outcome {
+    http.Outcome.Reply(http.Response.json<shared.ErrorResponse>(status, shared.ErrorResponse { error: msg.clone() }))
+}
+
+priv fn parse_id_param(req: http.Request, idx: u64) -> Option<i64> {
+    let .Some(raw) = req.param(idx) else { return .None }
+    let id = std.num.parse_i64(raw) catch { _ => return .None }
+    if id <= 0 { return .None }
+    .Some(id)
+}
+
+priv fn query_param(req: http.Request, key: str) -> Option<str> {
+    let q_bytes = req.query()
+    let q = std.text.from_utf8_slice(q_bytes) catch { _ => return .None }
+    if q.is_empty() { return .None }
+    let parts = q.split("&")
+    for p in parts {
+        let eq = p.find("=") catch { NotFound {} => continue }
+        let k = p[0..eq]
+        if k == key {
+            return .Some(p[(eq + 1)..p.len()].clone())
+        }
+    }
+    .None
+}
+
+priv fn url_decode_query(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s.byte(i)
+        if b == '+' {
+            out.push_byte(' ')
+            i += 1
+        } else if b == '%' && i + 2 < s.len() {
+            let pair = s[(i + 1)..(i + 3)].clone()
+            match hex_to_bytes(pair) {
+                .Some(dec) if dec.len() == 1 => {
+                    out.push_byte(dec.view_of()[0])
+                    i += 3
+                }
+                _ => {
+                    out.push_byte(b)
+                    i += 1
+                }
+            }
+        } else {
+            out.push_byte(b)
+            i += 1
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn broadcast_channel_event(hub: Hub, acc: ChannelAccess, ev: shared.ServerEvent) needs { sql.Db } {
+    if acc.is_dm {
+        hub.send_to_user(acc.user_a, ev.clone())
+        if acc.user_b != acc.user_a {
+            hub.send_to_user(acc.user_b, ev)
+        }
+    } else {
+        let allowed = list_allowed_guild_user_ids(acc.guild_id) catch { _ => return }
+        hub.send_to_users(allowed, ev)
+    }
+}
+
+priv fn broadcast_guild_event(hub: Hub, guild_id: i64, ev: shared.ServerEvent) needs { sql.Db } {
+    let allowed = list_allowed_guild_user_ids(guild_id) catch { _ => return }
+    hub.send_to_users(allowed, ev)
+}
+
+priv fn rate_key(meta: http.RequestMeta, req: http.Request) -> str {
+    if req.header("x-forwarded-for") is .Some(xff) {
+        let parts = xff.split(",")
+        if parts.len() > 0 {
+            let first = parts[0].trim()
+            if !first.is_empty() { return first.clone() }
+        }
+    }
+    "conn:${meta.conn_id.raw()}"
+}
+
+priv fn require_user(req: http.Request) -> Option<shared.UserInfo> needs { sql.Db } fails { sql.Error } {
+    let .Some(token) = req.bearer() else { return .None }
+    auth_user(token)?
+}
+
+pub struct ServerContext {
+    pub invite_code: str,
+    pub uploads_dir: str,
+    pub hub: Hub,
+    pub ws_accept_tx: std.sync.Sink<WsHandOff>,
+    pub pending_ws: std.sync.Shared<std.sync.Mutex<Map<u64, PendingWs>>>,
+    pub rate_limiter: RateLimiter,
+}
+
+pub fn ServerContext.share(ctx: ServerContext) -> ServerContext {
+    ServerContext {
+        invite_code: ctx.invite_code.clone(),
+        uploads_dir: ctx.uploads_dir.clone(),
+        hub: ctx.hub.share(),
+        ws_accept_tx: ctx.ws_accept_tx.share(),
+        pending_ws: ctx.pending_ws.share(),
+        rate_limiter: ctx.rate_limiter.share(),
+    }
+}
+
+pub fn ServerContext.release(move ctx: ServerContext) {
+    let ServerContext { invite_code: _, uploads_dir: _, hub, ws_accept_tx, pending_ws, rate_limiter } = move ctx
+    hub.release()
+    ws_accept_tx.release()
+    pending_ws.release_mutex()
+    rate_limiter.release()
+}
+
+pub layer VeinExchange(ctx: ServerContext): http.Exchange needs { sql.Db, std.sys.Clock, std.sys.Random, std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/api/health", ROUTE_HEALTH)?
+        b.add(.Post, "/api/register", ROUTE_REGISTER)?
+        b.add(.Post, "/api/login", ROUTE_LOGIN)?
+        b.add(.Post, "/api/logout", ROUTE_LOGOUT)?
+        b.add(.Get, "/api/bootstrap", ROUTE_BOOTSTRAP)?
+        b.add(.Post, "/api/dms", ROUTE_OPEN_DM)?
+        b.add(.Get, "/api/channels/{id}/messages", ROUTE_LIST_MESSAGES)?
+        b.add(.Post, "/api/channels/{id}/messages", ROUTE_CREATE_MESSAGE)?
+        b.add(.Post, "/api/channels/{id}/read", ROUTE_MARK_READ)?
+        b.add(.Post, "/api/channels/{id}/typing", ROUTE_TYPING)?
+        b.add(.Get, "/api/channels/{id}/pins", ROUTE_LIST_PINS)?
+        b.add(.Patch, "/api/messages/{id}", ROUTE_EDIT_MESSAGE)?
+        b.add(.Delete, "/api/messages/{id}", ROUTE_DELETE_MESSAGE)?
+        b.add(.Post, "/api/messages/{id}/reactions", ROUTE_TOGGLE_REACTION)?
+        b.add(.Post, "/api/messages/{id}/pin", ROUTE_TOGGLE_PIN)?
+        b.add(.Get, "/api/search", ROUTE_SEARCH)?
+        b.add(.Post, "/api/guilds", ROUTE_CREATE_GUILD)?
+        b.add(.Patch, "/api/guilds/{id}", ROUTE_UPDATE_GUILD)?
+        b.add(.Delete, "/api/guilds/{id}", ROUTE_DELETE_GUILD)?
+        b.add(.Post, "/api/guilds/{id}/leave", ROUTE_LEAVE_GUILD)?
+        b.add(.Patch, "/api/guilds/{id}/members/{uid}/role", ROUTE_UPDATE_GUILD_ROLE)?
+        b.add(.Post, "/api/guilds/{id}/members/{uid}/ban", ROUTE_BAN_GUILD_MEMBER)?
+        b.add(.Patch, "/api/guilds/{id}/members/{uid}/custom-role", ROUTE_ASSIGN_CUSTOM_ROLE)?
+        b.add(.Get, "/api/guilds/{id}/roles", ROUTE_LIST_GUILD_ROLES)?
+        b.add(.Post, "/api/guilds/{id}/roles", ROUTE_CREATE_GUILD_ROLE)?
+        b.add(.Delete, "/api/guilds/{id}/roles/{rid}", ROUTE_DELETE_GUILD_ROLE)?
+        b.add(.Get, "/api/guilds/{id}/invites", ROUTE_LIST_GUILD_INVITES)?
+        b.add(.Post, "/api/guilds/{id}/invites", ROUTE_CREATE_GUILD_INVITE)?
+        b.add(.Delete, "/api/guilds/{id}/invites/{code}", ROUTE_DELETE_GUILD_INVITE)?
+        b.add(.Post, "/api/invites/{code}/join", ROUTE_JOIN_INVITE)?
+        b.add(.Get, "/api/guilds/{id}/audit-logs", ROUTE_LIST_AUDIT_LOGS)?
+        b.add(.Post, "/api/guilds/{id}/channels", ROUTE_CREATE_CHANNEL)?
+        b.add(.Patch, "/api/channels/{id}", ROUTE_UPDATE_CHANNEL)?
+        b.add(.Delete, "/api/channels/{id}", ROUTE_DELETE_CHANNEL)?
+        b.add(.Patch, "/api/members/{id}/role", ROUTE_UPDATE_ROLE)?
+        b.add(.Post, "/api/members/{id}/ban", ROUTE_BAN_MEMBER)?
+        b.add(.Post, "/api/uploads", ROUTE_UPLOAD)?
+        b.add(.Get, "/api/uploads/{id}", ROUTE_DOWNLOAD)?
+        b.add(.Patch, "/api/profile", ROUTE_UPDATE_PROFILE)?
+        b.add(.Patch, "/api/profile/status", ROUTE_QUICK_STATUS)?
+        b.add(.Get, "/api/account", ROUTE_ACCOUNT_INFO)?
+        b.add(.Patch, "/api/account/username", ROUTE_UPDATE_USERNAME)?
+        b.add(.Post, "/api/account/password", ROUTE_CHANGE_PASSWORD)?
+        b.add(.Post, "/api/account/sessions/revoke-others", ROUTE_REVOKE_OTHER_SESSIONS)?
+        b.add(.Post, "/api/voice/join", ROUTE_VOICE_JOIN)?
+        b.add(.Post, "/api/voice/leave", ROUTE_VOICE_LEAVE)?
+        b.add(.Get, "/ws", ROUTE_WS)?
+    }
+
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        let rid = meta.route_id
+        if rid == ROUTE_HEALTH {
+            return http.Outcome.Reply(
+                http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json")
+            )
+        }
+
+        if rid == ROUTE_REGISTER {
+            let rk = rate_key(meta, req)
+            if !ctx.rate_limiter.allow("auth:${rk}", now_ms(), AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_MS) {
+                return json_err(429, "too many auth attempts, try again shortly")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.RegisterRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let inv_in = payload.invite_code.trim().clone()
+            let used_guild_invite = inv_in != ctx.invite_code
+            if used_guild_invite {
+                let valid_gid = find_valid_guild_invite(inv_in) catch { _ => return json_err(500, "database error") }
+                if valid_gid is .None {
+                    return json_err(403, "invalid invite code")
+                }
+            }
+            let username = shared.validate_username(payload.username) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let password = shared.validate_password(payload.password) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let pw_hash = hash_password(password)
+            if pw_hash.is_empty() { return json_err(500, "failed to hash password") }
+            let token = make_token()
+            if token.is_empty() { return json_err(500, "failed to create session token") }
+            let ts = now_ms()
+            let res = register_user(username, pw_hash, token, ts) catch {
+                sql.Error.UniqueViolation => return json_err(409, "username already taken")
+                _ => return json_err(500, "database error")
+            }
+            match move res {
+                .Ok(auth) => {
+                    if used_guild_invite {
+                        let _ = try { let _ = join_guild_by_invite(inv_in, auth.user_id)?; true } catch { _ => false }
+                    }
+                    ctx.hub.broadcast(shared.ServerEvent.member_updated(shared.UserInfo {
+                        id: auth.user_id,
+                        username: auth.username.clone(),
+                        online: false,
+                        role: auth.role.clone(),
+                    }))
+                    return http.Outcome.Reply(http.Response.json<shared.AuthResponse>(201, auth))
+                }
+                .UsernameTaken => return json_err(409, "username already taken")
+            }
+        }
+
+        if rid == ROUTE_LOGIN {
+            let rk = rate_key(meta, req)
+            if !ctx.rate_limiter.allow("auth:${rk}", now_ms(), AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_MS) {
+                return json_err(429, "too many auth attempts, try again shortly")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.LoginRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let username = payload.username.trim().clone()
+            if username.is_empty() || payload.password.is_empty() {
+                return json_err(400, "username and password are required")
+            }
+            let token = make_token()
+            if token.is_empty() { return json_err(500, "failed to create session token") }
+            let ts = now_ms()
+            let res = login_user(username, payload.password, token, ts) catch {
+                _ => return json_err(500, "database error")
+            }
+            match move res {
+                .Ok(auth) => return http.Outcome.Reply(http.Response.json<shared.AuthResponse>(200, auth))
+                .InvalidCredentials => return json_err(401, "invalid username or password")
+                .Banned => return json_err(403, "account is banned")
+            }
+        }
+
+        if rid == ROUTE_WS {
+            let .Some(token) = query_param(req, "token") else {
+                return json_err(401, "missing token")
+            }
+            let user_opt = auth_user(token) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(user) = user_opt else {
+                return json_err(401, "invalid token")
+            }
+            if user.banned {
+                return json_err(403, "account is banned")
+            }
+            let .Some(head) = build_ws_upgrade_head(req) else {
+                return json_err(400, "invalid websocket upgrade headers")
+            }
+            let flight = http.FlightId.new(meta.request_id)
+            ctx.pending_ws.with_mutex { mut map =>
+                map.insert(meta.request_id, PendingWs { user_id: user.id, username: user.username.clone() })
+            }
+            return http.Outcome.Upgrade { head: move head, flight }
+        }
+
+        if rid == ROUTE_DOWNLOAD {
+            let tok_opt: Option<str> = match req.bearer() {
+                .Some(b) => .Some(b)
+                .None => query_param(req, "token")
+            }
+            let .Some(tok) = tok_opt else { return json_err(401, "unauthorized") }
+            let u_opt = auth_user(tok) catch { _ => return json_err(500, "database error") }
+            let .Some(u) = u_opt else { return json_err(401, "unauthorized") }
+            if u.banned { return json_err(403, "account is banned") }
+
+            let .Some(uid) = req.param(0) else { return json_err(400, "invalid upload id") }
+            let rec_opt = load_upload(uid) catch { _ => return json_err(500, "database error") }
+            let .Some(rec) = rec_opt else { return json_err(404, "upload not found") }
+            let allowed = can_access_upload(uid, u.id) catch { _ => return json_err(500, "database error") }
+            if !allowed { return json_err(403, "forbidden") }
+            let path = std.path.join(ctx.uploads_dir, rec.sha256)
+            let raw = std.sys.Fs.read(path) catch { _ => return json_err(404, "file missing on disk") }
+            let res = http.Response.bytes(200, raw)
+                .with_content_type(rec.attachment.content_type)
+                .with_header("Cache-Control", "private, max-age=3600")
+            if !rec.attachment.is_image {
+                res = res.with_header("Content-Disposition", "attachment; filename=\"${rec.attachment.filename}\"")
+            }
+            return http.Outcome.Reply(move res)
+        }
+
+        let user_opt = require_user(req) catch {
+            _ => return json_err(500, "database error")
+        }
+        let .Some(me) = user_opt else {
+            return json_err(401, "unauthorized")
+        }
+        if me.banned {
+            return json_err(403, "account is banned")
+        }
+
+        if rid == ROUTE_LOGOUT {
+            if req.bearer() is .Some(tok) {
+                let _ = try { revoke_session(tok)? } catch { _ => () }
+            }
+            return http.Outcome.Reply(
+                http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json")
+            )
+        }
+
+        if rid == ROUTE_BOOTSTRAP {
+            let online = ctx.hub.online_user_ids()
+            let voice = ctx.hub.all_voice_states()
+            let snap = load_bootstrap(me, online, voice, ctx.invite_code) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.BootstrapResponse>(200, snap))
+        }
+
+        if rid == ROUTE_VOICE_JOIN {
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.VoiceJoinRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let acc = check_channel_access(payload.channel_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            let kind_opt = channel_kind(payload.channel_id) catch { _ => return json_err(500, "database error") }
+            if kind_opt != .Some("voice") { return json_err(400, "channel is not a voice room") }
+            let (prev_ch, prev_list, new_list) = ctx.hub.voice_join(me.id, me.username, payload.channel_id, payload.muted, payload.deafened)
+            if prev_ch > 0 {
+                let prev_gid = (channel_guild_id(prev_ch) catch { _ => .None }) ?? 0
+                if prev_gid > 0 {
+                    broadcast_guild_event(ctx.hub, prev_gid, shared.ServerEvent.voice_state(prev_ch, prev_list))
+                }
+            }
+            broadcast_guild_event(ctx.hub, acc.guild_id, shared.ServerEvent.voice_state(payload.channel_id, new_list.clone()))
+            return http.Outcome.Reply(http.Response.json<Vec<shared.VoiceParticipant>>(200, new_list))
+        }
+
+        if rid == ROUTE_VOICE_LEAVE {
+            if ctx.hub.voice_leave(me.id) is .Some((old_ch, list)) {
+                let old_gid = (channel_guild_id(old_ch) catch { _ => .None }) ?? 0
+                if old_gid > 0 {
+                    broadcast_guild_event(ctx.hub, old_gid, shared.ServerEvent.voice_state(old_ch, list))
+                }
+            }
+            return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+        }
+
+        if rid == ROUTE_OPEN_DM {
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.OpenDmRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let dm_res = open_or_create_dm(me.id, payload.user_id) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some((mine, theirs, created)) = dm_res else {
+                return json_err(400, "cannot open DM with this user")
+            }
+            if created {
+                ctx.hub.send_to_user(me.id, shared.ServerEvent.channel_created(mine.clone()))
+                ctx.hub.send_to_user(payload.user_id, shared.ServerEvent.channel_created(theirs))
+            }
+            let status: u16 = if created { 201 } else { 200 }
+            return http.Outcome.Reply(http.Response.json<shared.Channel>(status, mine))
+        }
+
+        if rid == ROUTE_LIST_MESSAGES {
+            let .Some(ch_id) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let acc = check_channel_access(ch_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            let before_id: i64 = match query_param(req, "before_id") {
+                .Some(v) => std.num.parse_i64(v) catch { _ => 0 }
+                .None => 0
+            }
+            let limit: i64 = match query_param(req, "limit") {
+                .Some(v) => std.num.parse_i64(v) catch { _ => 50 }
+                .None => 50
+            }
+            let (msgs, has_more) = list_messages(ch_id, me.id, before_id, limit) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.MessagesResponse>(200, shared.MessagesResponse { messages: msgs, has_more }))
+        }
+
+        if rid == ROUTE_UPLOAD {
+            if !ctx.rate_limiter.allow("up:${me.id}", now_ms(), UPLOAD_RATE_LIMIT, UPLOAD_RATE_WINDOW_MS) {
+                return json_err(429, "too many uploads, try again shortly")
+            }
+            let data = req.body_bytes()
+            if data.len() == 0 { return json_err(400, "empty upload") }
+            if data.len() > shared.MAX_UPLOAD_BYTES { return json_err(413, "file exceeds 10 MB limit") }
+            let raw_name = req.header("x-filename") ?? "file.bin"
+            let filename = shared.sanitize_filename(url_decode_query(raw_name))
+            let (content_type, is_image) = sniff_content_type(data, filename)
+            let sha = sha256_hex(data)
+            if sha.is_empty() { return json_err(500, "failed to hash upload") }
+            let _ = try { std.sys.Fs.make_dir_all(ctx.uploads_dir)? } catch { _ => () }
+            let disk_path = std.path.join(ctx.uploads_dir, sha)
+            let exists_on_disk = try { let _ = std.sys.Fs.lstat(disk_path)?; true } catch { _ => false }
+            if !exists_on_disk {
+                let wrote = try { std.sys.Fs.write_atomic(disk_path, data)?; true } catch { _ => false }
+                if !wrote { return json_err(500, "failed to store upload") }
+            }
+            let id = make_token()
+            if id.is_empty() { return json_err(500, "failed to generate upload id") }
+            let att = insert_upload(id, sha, me.id, filename, content_type, data.len().to_i64(), is_image, now_ms()) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.Attachment>(201, att))
+        }
+
+        if rid == ROUTE_UPDATE_PROFILE {
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateProfileRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let display_name = shared.validate_display_name(payload.display_name) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let pronouns = shared.validate_pronouns(payload.pronouns) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let raw_pres = payload.presence_status.trim()
+            if !raw_pres.is_empty() && !shared.is_valid_presence(raw_pres) {
+                return json_err(400, "estado inválido")
+            }
+            let presence = shared.normalize_presence(raw_pres)
+            let bio = payload.bio.trim().clone()
+            let status_text = payload.status_text.trim().clone()
+            if bio.len() > 240 { return json_err(400, "la biografía admite máximo 240 bytes") }
+            if status_text.len() > 80 { return json_err(400, "el estado admite máximo 80 bytes") }
+            let accent_hex = shared.validate_accent_hex(payload.accent_hex) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let banner_hex = shared.validate_accent_hex(payload.banner_hex) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            if !shared.is_valid_avatar_frame(payload.avatar_frame) {
+                return json_err(400, "decoración de avatar inválida")
+            }
+            let avatar_frame = shared.normalize_avatar_frame(payload.avatar_frame)
+            let badges = shared.sanitize_badges(payload.badges)
+            let avatar_id = payload.avatar_id.trim().clone()
+            if !avatar_id.is_empty() {
+                let av_opt = load_upload(avatar_id) catch { _ => return json_err(500, "database error") }
+                let .Some(av_rec) = av_opt else { return json_err(400, "avatar upload not found") }
+                if !av_rec.attachment.is_image { return json_err(400, "avatar must be a PNG or JPEG image") }
+            }
+            let banner_id = payload.banner_id.trim().clone()
+            if !banner_id.is_empty() && !shared.is_valid_pack_banner(banner_id) {
+                let bn_opt = load_upload(banner_id) catch { _ => return json_err(500, "database error") }
+                let .Some(bn_rec) = bn_opt else { return json_err(400, "banner upload not found") }
+                if !bn_rec.attachment.is_image { return json_err(400, "banner must be a PNG or JPEG image") }
+            }
+            let peer_online = presence != "invisible" && ctx.hub.online_user_ids().contains(me.id)
+            let updated = update_user_profile(
+                me.id,
+                display_name,
+                pronouns,
+                presence,
+                bio,
+                status_text,
+                accent_hex,
+                avatar_id,
+                banner_id,
+                banner_hex,
+                avatar_frame,
+                badges,
+                true,
+            ) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(user_info) = updated else { return json_err(404, "user not found") }
+            let broadcast_info = user_info.clone()
+            broadcast_info.online = peer_online
+            ctx.hub.broadcast(shared.ServerEvent.member_updated(broadcast_info))
+            return http.Outcome.Reply(http.Response.json<shared.UserInfo>(200, user_info))
+        }
+
+        if rid == ROUTE_QUICK_STATUS {
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.QuickStatusRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let raw_pres = payload.presence_status.trim()
+            if !raw_pres.is_empty() && !shared.is_valid_presence(raw_pres) {
+                return json_err(400, "estado inválido")
+            }
+            let st_txt = payload.status_text.trim().clone()
+            if payload.update_status_text && st_txt.len() > 80 {
+                return json_err(400, "el estado admite máximo 80 bytes")
+            }
+            let updated = update_quick_status(me.id, raw_pres, st_txt, payload.update_status_text, true) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(user_info) = updated else { return json_err(404, "user not found") }
+            let broadcast_info = user_info.clone()
+            broadcast_info.online = user_info.presence_status != "invisible" && ctx.hub.online_user_ids().contains(me.id)
+            ctx.hub.broadcast(shared.ServerEvent.member_updated(broadcast_info))
+            return http.Outcome.Reply(http.Response.json<shared.UserInfo>(200, user_info))
+        }
+
+        if rid == ROUTE_ACCOUNT_INFO {
+            let info_opt = load_account_info(me.id) catch { _ => return json_err(500, "database error") }
+            let .Some(info) = info_opt else { return json_err(404, "user not found") }
+            return http.Outcome.Reply(http.Response.json<shared.AccountInfoResponse>(200, info))
+        }
+
+        if rid == ROUTE_UPDATE_USERNAME {
+            let rk = rate_key(meta, req)
+            if !ctx.rate_limiter.allow("auth:${rk}", now_ms(), AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_MS) {
+                return json_err(429, "demasiados intentos, espera un momento")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateUsernameRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean_name = shared.validate_username(payload.username) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            if payload.current_password.is_empty() {
+                return json_err(400, "se requiere la contraseña actual")
+            }
+            let res = update_username(me.id, clean_name, payload.current_password, true) catch {
+                sql.Error.UniqueViolation => return json_err(409, "ese nombre de usuario ya está en uso")
+                _ => return json_err(500, "database error")
+            }
+            match move res {
+                .Ok(user_info) => {
+                    let b_info = user_info.clone()
+                    b_info.online = user_info.presence_status != "invisible" && ctx.hub.online_user_ids().contains(me.id)
+                    ctx.hub.broadcast(shared.ServerEvent.member_updated(b_info))
+                    return http.Outcome.Reply(http.Response.json<shared.UserInfo>(200, user_info))
+                }
+                .WrongPassword => return json_err(401, "contraseña actual incorrecta")
+                .UsernameTaken => return json_err(409, "ese nombre de usuario ya está en uso")
+                .Missing => return json_err(404, "user not found")
+            }
+        }
+
+        if rid == ROUTE_CHANGE_PASSWORD {
+            let rk = rate_key(meta, req)
+            if !ctx.rate_limiter.allow("auth:${rk}", now_ms(), AUTH_RATE_LIMIT, AUTH_RATE_WINDOW_MS) {
+                return json_err(429, "demasiados intentos, espera un momento")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.ChangePasswordRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            if payload.current_password.is_empty() {
+                return json_err(400, "se requiere la contraseña actual")
+            }
+            let new_pw = shared.validate_password(payload.new_password) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let new_hash = hash_password(new_pw)
+            if new_hash.is_empty() { return json_err(500, "failed to hash password") }
+            let keep_tok = req.bearer() ?? ""
+            let res = change_password(me.id, payload.current_password, new_hash, keep_tok) catch {
+                _ => return json_err(500, "database error")
+            }
+            match move res {
+                .Ok(resp) => return http.Outcome.Reply(http.Response.json<shared.RevokeSessionsResponse>(200, resp))
+                .WrongPassword => return json_err(401, "contraseña actual incorrecta")
+                .Missing => return json_err(404, "user not found")
+            }
+        }
+
+        if rid == ROUTE_REVOKE_OTHER_SESSIONS {
+            let keep_tok = req.bearer() ?? ""
+            let resp = revoke_other_sessions(me.id, keep_tok) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.RevokeSessionsResponse>(200, resp))
+        }
+
+        if rid == ROUTE_CREATE_MESSAGE {
+            let .Some(ch_id) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let acc = check_channel_access(ch_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.CreateMessageRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean = if payload.body.trim().is_empty() && payload.attachment_ids.len() > 0 {
+                ""
+            } else {
+                shared.validate_message_body(payload.body) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+            }
+            if !acc.is_dm && !clean.is_empty() {
+                let am_mod = is_guild_mod(acc.guild_id, me.id) catch { _ => false }
+                if !am_mod {
+                    let am_words = guild_automod_words(acc.guild_id) catch { _ => "" }
+                    if shared.automod_matched_word(am_words, clean) is .Some(bw) {
+                        record_audit_log(acc.guild_id, me.id, me.username, "automod_block", "canal #${ch_id}", "Palabra bloqueada: ${bw}", now_ms())
+                        return json_err(400, "Bloqueado por AutoMod: contiene una palabra restringida")
+                    }
+                }
+            }
+            let ts = now_ms()
+            let (msg, was_created) = create_message(ch_id, me.id, clean, payload.reply_to_id, payload.attachment_ids, payload.client_msg_id, ts) catch {
+                _ => return json_err(500, "database error")
+            }
+            if was_created {
+                let _ = try { mark_channel_read(me.id, ch_id, msg.id)? } catch { _ => () }
+                broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.message_created(msg.clone()))
+                return http.Outcome.Reply(http.Response.json<shared.Message>(201, msg))
+            }
+            return http.Outcome.Reply(http.Response.json<shared.Message>(200, msg))
+        }
+
+        if rid == ROUTE_MARK_READ {
+            let .Some(ch_id) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let acc = check_channel_access(ch_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.MarkReadRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let _ = try { mark_channel_read(me.id, ch_id, payload.last_message_id)? } catch { _ => () }
+            return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+        }
+
+        if rid == ROUTE_TYPING {
+            let .Some(ch_id) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let acc = check_channel_access(ch_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.typing(ch_id, me.id, me.username))
+            return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+        }
+
+        if rid == ROUTE_LIST_PINS {
+            let .Some(ch_id) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let acc = check_channel_access(ch_id, me.id) catch { _ => return json_err(500, "database error") }
+            if !acc.exists { return json_err(404, "channel not found") }
+            if !acc.ok { return json_err(403, "forbidden") }
+            let pins = list_pinned_messages(ch_id, me.id) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.MessagesResponse>(200, shared.MessagesResponse { messages: pins, has_more: false }))
+        }
+
+        if rid == ROUTE_EDIT_MESSAGE {
+            let .Some(msg_id) = parse_id_param(req, 0) else { return json_err(400, "invalid message id") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.EditMessageRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean = shared.validate_message_body(payload.body) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            if (message_channel_access(msg_id, me.id) catch { _ => .None }) is .Some((ech_id, eacc)) {
+                if !eacc.is_dm {
+                    let am_mod = is_guild_mod(eacc.guild_id, me.id) catch { _ => false }
+                    if !am_mod {
+                        let am_words = guild_automod_words(eacc.guild_id) catch { _ => "" }
+                        if shared.automod_matched_word(am_words, clean) is .Some(bw) {
+                            record_audit_log(eacc.guild_id, me.id, me.username, "automod_block", "canal #${ech_id}", "Edición bloqueada: ${bw}", now_ms())
+                            return json_err(400, "Bloqueado por AutoMod: contiene una palabra restringida")
+                        }
+                    }
+                }
+            }
+            let edited = edit_message(msg_id, me.id, clean) catch {
+                _ => return json_err(500, "database error")
+            }
+            match move edited {
+                .Ok((acc, msg)) => {
+                    broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.message_updated(msg.clone()))
+                    return http.Outcome.Reply(http.Response.json<shared.Message>(200, msg))
+                }
+                .Missing => return json_err(404, "message not found")
+                .Forbidden => return json_err(403, "cannot edit another user's message")
+            }
+        }
+
+        if rid == ROUTE_TOGGLE_PIN {
+            let .Some(msg_id) = parse_id_param(req, 0) else { return json_err(400, "invalid message id") }
+            let res = toggle_pin_message(msg_id, me.id, false) catch {
+                _ => return json_err(500, "database error")
+            }
+            match move res {
+                .Ok((acc, msg)) => {
+                    broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.message_updated(msg.clone()))
+                    return http.Outcome.Reply(http.Response.json<shared.Message>(200, msg))
+                }
+                .Missing => return json_err(404, "message not found")
+                .Forbidden => return json_err(403, "cannot pin this message")
+            }
+        }
+
+        if rid == ROUTE_DELETE_MESSAGE {
+            let .Some(msg_id) = parse_id_param(req, 0) else { return json_err(400, "invalid message id") }
+            let deleted = delete_message(msg_id, me.id, false) catch {
+                _ => return json_err(500, "database error")
+            }
+            match deleted {
+                .Ok((acc, ch_id)) => {
+                    broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.message_deleted(ch_id, msg_id))
+                    return http.Outcome.Reply(
+                        http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json")
+                    )
+                }
+                .Missing => return json_err(404, "message not found")
+                .Forbidden => return json_err(403, "cannot delete another user's message")
+            }
+        }
+
+        if rid == ROUTE_TOGGLE_REACTION {
+            let .Some(msg_id) = parse_id_param(req, 0) else { return json_err(400, "invalid message id") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.ToggleReactionRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            if !shared.is_allowed_reaction(payload.emoji) {
+                return json_err(400, "unsupported reaction emoji")
+            }
+            let toggled = toggle_reaction(msg_id, me.id, payload.emoji) catch {
+                _ => return json_err(500, "database error")
+            }
+            match move toggled {
+                .Ok((acc, ch_id, resp)) => {
+                    broadcast_channel_event(ctx.hub, acc, shared.ServerEvent.reaction_toggled(ch_id, resp.message_id, resp.emoji, me.id, resp.active, resp.count))
+                    return http.Outcome.Reply(http.Response.json<shared.ToggleReactionResponse>(200, resp))
+                }
+                .Missing => return json_err(404, "message not found")
+                .Forbidden => return json_err(403, "forbidden")
+            }
+        }
+
+        if rid == ROUTE_SEARCH {
+            let raw_q = query_param(req, "q") ?? ""
+            let q = url_decode_query(raw_q)
+            let ch_filter: i64 = match query_param(req, "channel_id") {
+                .Some(v) => std.num.parse_i64(v) catch { _ => 0 }
+                .None => 0
+            }
+            let hits = search_messages(me.id, q, ch_filter, 30) catch {
+                _ => return json_err(500, "database error")
+            }
+            return http.Outcome.Reply(http.Response.json<shared.SearchResponse>(200, shared.SearchResponse { results: hits }))
+        }
+
+        if rid == ROUTE_CREATE_GUILD {
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.CreateGuildRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean = shared.validate_guild_name(payload.name) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let created = create_guild(clean, me.id) catch {
+                _ => return json_err(500, "database error")
+            }
+            broadcast_guild_event(ctx.hub, created.guild.id, shared.ServerEvent.guild_created(created.guild.clone(), created.channel.clone()))
+            if created.voice_channel is .Some(vch) {
+                broadcast_guild_event(ctx.hub, created.guild.id, shared.ServerEvent.channel_created(vch.clone()))
+            }
+            if created.membership is .Some(gm) {
+                broadcast_guild_event(ctx.hub, created.guild.id, shared.ServerEvent.guild_member_updated(gm.clone()))
+            }
+            return http.Outcome.Reply(http.Response.json<shared.CreateGuildResponse>(201, created))
+        }
+
+        if rid == ROUTE_LEAVE_GUILD {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let res = leave_guild(gid, me.id) catch { _ => return json_err(500, "database error") }
+            match res {
+                .Ok => {
+                    let vch = ctx.hub.user_voice_channel(me.id)
+                    if vch > 0 {
+                        let vgid = (channel_guild_id(vch) catch { _ => .None }) ?? 0
+                        if vgid == gid {
+                            if ctx.hub.voice_leave(me.id) is .Some((left_ch, left_list)) {
+                                broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.voice_state(left_ch, left_list))
+                            }
+                        }
+                    }
+                    ctx.hub.send_to_user(me.id, shared.ServerEvent.guild_deleted(gid))
+                    return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+                }
+                .LastGuild => return json_err(400, "cannot leave your last server")
+                .SoleOwner => return json_err(400, "server owner must delete the server instead of leaving")
+                .Missing => return json_err(404, "not a member of this server")
+            }
+        }
+
+        if rid == ROUTE_UPDATE_GUILD {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod {
+                return json_err(403, "moderator role required")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateGuildRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean_name = shared.validate_guild_name(payload.name) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            if payload.update_customization {
+                let clean_desc = shared.validate_guild_description(payload.description) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+                let clean_tag = shared.validate_guild_tag(payload.tag) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+                let b_hex = shared.validate_accent_hex(payload.banner_hex) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+                let a_hex = shared.validate_accent_hex(payload.accent_hex) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+                let t_hex = shared.validate_accent_hex(payload.tag_hex) catch {
+                    shared.BadInput { reason } => return json_err(400, reason)
+                }
+                let icon_id = payload.icon_id.trim().clone()
+                if !icon_id.is_empty() && !shared.is_valid_pack_emblem(icon_id) {
+                    let r_opt = load_upload(icon_id) catch { _ => return json_err(500, "database error") }
+                    let .Some(rec) = r_opt else { return json_err(400, "ícono no encontrado") }
+                    if !rec.attachment.is_image { return json_err(400, "el ícono debe ser PNG o JPEG") }
+                }
+                let banner_id = payload.banner_id.trim().clone()
+                if !banner_id.is_empty() && !shared.is_valid_pack_banner(banner_id) {
+                    let r_opt = load_upload(banner_id) catch { _ => return json_err(500, "database error") }
+                    let .Some(rec) = r_opt else { return json_err(400, "banner no encontrado") }
+                    if !rec.attachment.is_image { return json_err(400, "el banner debe ser PNG o JPEG") }
+                }
+                payload.name = clean_name.clone()
+                payload.description = clean_desc
+                payload.tag = clean_tag
+                payload.banner_hex = b_hex
+                payload.accent_hex = a_hex
+                payload.tag_hex = t_hex
+                payload.icon_id = icon_id
+                payload.banner_id = banner_id
+            } else {
+                payload.name = clean_name.clone()
+            }
+            let updated = update_guild_settings(gid, payload) catch { _ => return json_err(500, "database error") }
+            let .Some(guild) = updated else { return json_err(404, "server not found") }
+            record_audit_log(gid, me.id, me.username, "guild_update", guild.name, "Configuración de servidor actualizada", now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.guild_updated(guild.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.Guild>(200, guild))
+        }
+
+        if rid == ROUTE_LIST_GUILD_ROLES {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let gm_opt = user_guild_membership(gid, me.id) catch { _ => return json_err(500, "database error") }
+            let allowed = match gm_opt { .Some(gm) => !gm.banned, .None => false }
+            if !allowed { return json_err(403, "forbidden") }
+            let roles = list_guild_roles(gid) catch { _ => return json_err(500, "database error") }
+            return http.Outcome.Reply(http.Response.json<shared.GuildRolesResponse>(200, shared.GuildRolesResponse { roles }))
+        }
+
+        if rid == ROUTE_CREATE_GUILD_ROLE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch { _ => return json_err(400, "invalid utf-8 body") }
+            let payload = std.json.decode<shared.CreateGuildRoleRequest>(body_txt) catch { _ => return json_err(400, "invalid json payload") }
+            let rname = shared.validate_role_name(payload.name) catch { shared.BadInput { reason } => return json_err(400, reason) }
+            let rcol = shared.validate_accent_hex(payload.color_hex) catch { shared.BadInput { reason } => return json_err(400, reason) }
+            let created_opt = create_guild_role(gid, rname, rcol, payload.is_admin) catch { _ => return json_err(500, "database error") }
+            let .Some(role) = created_opt else { return json_err(404, "server not found") }
+            record_audit_log(gid, me.id, me.username, "role_create", role.name, "Color ${role.color_hex}", now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.guild_role_created(role.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.GuildRole>(201, role))
+        }
+
+        if rid == ROUTE_DELETE_GUILD_ROLE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let .Some(role_id) = parse_id_param(req, 1) else { return json_err(400, "invalid role id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let removed = delete_guild_role(gid, role_id) catch { _ => return json_err(500, "database error") }
+            if !removed { return json_err(404, "role not found") }
+            record_audit_log(gid, me.id, me.username, "role_delete", "rol #${role_id}", "Rol personalizado eliminado", now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.guild_role_deleted(gid, role_id))
+            return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+        }
+
+        if rid == ROUTE_ASSIGN_CUSTOM_ROLE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let .Some(target_id) = parse_id_param(req, 1) else { return json_err(400, "invalid member id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch { _ => return json_err(400, "invalid utf-8 body") }
+            let payload = std.json.decode<shared.AssignCustomRoleRequest>(body_txt) catch { _ => return json_err(400, "invalid json payload") }
+            let updated_opt = set_guild_member_custom_role(gid, target_id, payload.custom_role_id) catch { _ => return json_err(500, "database error") }
+            let .Some(gm) = updated_opt else { return json_err(404, "member or role not found") }
+            record_audit_log(gid, me.id, me.username, "role_assign", "usuario #${target_id}", "Rol personalizado #${payload.custom_role_id}", now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.guild_member_updated(gm.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.GuildMember>(200, gm))
+        }
+
+        if rid == ROUTE_LIST_GUILD_INVITES {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let invites = list_guild_invites(gid) catch { _ => return json_err(500, "database error") }
+            return http.Outcome.Reply(http.Response.json<shared.GuildInvitesResponse>(200, shared.GuildInvitesResponse { invites }))
+        }
+
+        if rid == ROUTE_CREATE_GUILD_INVITE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch { _ => "{}" }
+            let payload = std.json.decode<shared.CreateInviteRequest>(body_txt) catch { _ => shared.CreateInviteRequest { max_uses: 0 } }
+            let full_tok = make_token()
+            if full_tok.len() < 8 { return json_err(500, "failed to generate invite code") }
+            let code = full_tok[0..8].clone()
+            let inv_opt = create_guild_invite(gid, me.id, me.username, code, payload.max_uses, now_ms()) catch { _ => return json_err(500, "database error") }
+            let .Some(inv) = inv_opt else { return json_err(404, "server not found") }
+            record_audit_log(gid, me.id, me.username, "invite_create", inv.code, "Máx. usos: ${inv.max_uses}", now_ms())
+            return http.Outcome.Reply(http.Response.json<shared.GuildInvite>(201, inv))
+        }
+
+        if rid == ROUTE_DELETE_GUILD_INVITE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let .Some(code) = req.param(1) else { return json_err(400, "invalid invite code") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let removed = delete_guild_invite(gid, code) catch { _ => return json_err(500, "database error") }
+            if !removed { return json_err(404, "invite not found") }
+            record_audit_log(gid, me.id, me.username, "invite_delete", code, "Invitación revocada", now_ms())
+            return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+        }
+
+        if rid == ROUTE_JOIN_INVITE {
+            let .Some(code) = req.param(0) else { return json_err(400, "invalid invite code") }
+            let res = join_guild_by_invite(code, me.id) catch { _ => return json_err(500, "database error") }
+            match move res {
+                .Ok(jr) => {
+                    record_audit_log(jr.guild.id, me.id, me.username, "invite_join", me.username, "Se unió con ${code}", now_ms())
+                    return http.Outcome.Reply(http.Response.json<shared.JoinInviteResponse>(200, jr))
+                }
+                .InvalidOrExhausted => return json_err(404, "invitación inválida o agotada")
+                .Banned => return json_err(403, "estás baneado en este servidor")
+            }
+        }
+
+        if rid == ROUTE_LIST_AUDIT_LOGS {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod { return json_err(403, "moderator role required") }
+            let actor_filter: i64 = match query_param(req, "actor_id") {
+                .Some(v) => std.num.parse_i64(v) catch { _ => 0 }
+                .None => 0
+            }
+            let action_filter = url_decode_query(query_param(req, "action") ?? "")
+            let entries = list_audit_logs(gid, actor_filter, action_filter, 60) catch { _ => return json_err(500, "database error") }
+            return http.Outcome.Reply(http.Response.json<shared.AuditLogsResponse>(200, shared.AuditLogsResponse { entries }))
+        }
+
+        if rid == ROUTE_DELETE_GUILD {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let ok_owner = is_guild_owner(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_owner {
+                return json_err(403, "only the owner can delete a server")
+            }
+            let allowed_before = list_allowed_guild_user_ids(gid) catch { _ => [] }
+            let res = delete_guild(gid) catch { _ => return json_err(500, "database error") }
+            match res {
+                .Ok => {
+                    ctx.hub.send_to_users(allowed_before, shared.ServerEvent.guild_deleted(gid))
+                    return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+                }
+                .Missing => return json_err(404, "server not found")
+                .LastRemaining => return json_err(400, "cannot delete the last remaining server")
+            }
+        }
+
+        if rid == ROUTE_UPDATE_GUILD_ROLE {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let .Some(target_id) = parse_id_param(req, 1) else { return json_err(400, "invalid member id") }
+            let ok_owner = is_guild_owner(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_owner { return json_err(403, "only the server owner can change roles") }
+            if target_id == me.id { return json_err(400, "cannot change your own role") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateRoleRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let role = payload.role.trim().clone()
+            if role != "admin" && role != "member" {
+                return json_err(400, "role must be admin or member")
+            }
+            let updated = set_guild_member_role(gid, target_id, role) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(gm) = updated else { return json_err(404, "member or server not found") }
+            record_audit_log(gid, me.id, me.username, "member_role", "usuario #${target_id}", "Nuevo rol: ${role}", now_ms())
+            let recipients = list_allowed_guild_user_ids(gid) catch { _ => [] }
+            if !recipients.contains(target_id) { recipients.push(target_id) }
+            ctx.hub.send_to_users(recipients, shared.ServerEvent.guild_member_updated(gm.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.GuildMember>(200, gm))
+        }
+
+        if rid == ROUTE_BAN_GUILD_MEMBER {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let .Some(target_id) = parse_id_param(req, 1) else { return json_err(400, "invalid member id") }
+            let caller_gm_opt = user_guild_membership(gid, me.id) catch { _ => return json_err(500, "database error") }
+            let .Some(caller_gm) = caller_gm_opt else { return json_err(403, "moderator role required") }
+            if caller_gm.banned || (caller_gm.role != "owner" && caller_gm.role != "admin") {
+                return json_err(403, "moderator role required")
+            }
+            if target_id == me.id { return json_err(400, "cannot ban yourself") }
+            let target_opt = load_user_by_id(target_id, false) catch { _ => return json_err(500, "database error") }
+            let .Some(_) = target_opt else { return json_err(404, "member not found") }
+            let target_role = match (user_guild_membership(gid, target_id) catch { _ => return json_err(500, "database error") }) {
+                .Some(tgm) => tgm.role
+                .None => "member"
+            }
+            if target_role == "owner" { return json_err(403, "cannot ban the server owner") }
+            if caller_gm.role == "admin" && target_role == "admin" {
+                return json_err(403, "cannot ban a peer moderator")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.BanMemberRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let updated = set_guild_member_banned(gid, target_id, payload.banned) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(gm) = updated else { return json_err(404, "member or server not found") }
+            record_audit_log(gid, me.id, me.username, if payload.banned { "member_ban" } else { "member_unban" }, "usuario #${target_id}", if payload.banned { "Baneado del servidor" } else { "Desbaneado del servidor" }, now_ms())
+            if payload.banned {
+                let vch = ctx.hub.user_voice_channel(target_id)
+                if vch > 0 {
+                    let vgid = (channel_guild_id(vch) catch { _ => .None }) ?? 0
+                    if vgid == gid {
+                        if ctx.hub.voice_leave(target_id) is .Some((left_ch, left_list)) {
+                            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.voice_state(left_ch, left_list))
+                        }
+                    }
+                }
+            }
+            let recipients = list_allowed_guild_user_ids(gid) catch { _ => [] }
+            if !recipients.contains(target_id) { recipients.push(target_id) }
+            ctx.hub.send_to_users(recipients, shared.ServerEvent.guild_member_updated(gm.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.GuildMember>(200, gm))
+        }
+
+        if rid == ROUTE_CREATE_CHANNEL {
+            let .Some(gid) = parse_id_param(req, 0) else { return json_err(400, "invalid server id") }
+            let exists = guild_exists(gid) catch { _ => return json_err(500, "database error") }
+            if !exists { return json_err(404, "server not found") }
+            let gm_opt = user_guild_membership(gid, me.id) catch { _ => return json_err(500, "database error") }
+            let allowed_mem = match gm_opt { .Some(gm) => !gm.banned, .None => false }
+            if !allowed_mem { return json_err(403, "forbidden") }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.CreateChannelRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean = shared.validate_channel_name(payload.name) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let ch = create_channel(gid, clean, payload.topic.trim(), payload.kind) catch {
+                _ => return json_err(500, "database error")
+            }
+            record_audit_log(gid, me.id, me.username, "channel_create", "#${ch.name}", "Canal de ${ch.kind}", now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.channel_created(ch.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.Channel>(201, ch))
+        }
+
+        if rid == ROUTE_UPDATE_CHANNEL {
+            let .Some(cid) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let gid_opt = channel_guild_id(cid) catch { _ => return json_err(500, "database error") }
+            let .Some(gid) = gid_opt else { return json_err(404, "channel not found") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod {
+                return json_err(403, "moderator role required")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateChannelRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let clean = shared.validate_channel_name(payload.name) catch {
+                shared.BadInput { reason } => return json_err(400, reason)
+            }
+            let updated = update_channel(cid, clean, payload.topic.trim()) catch { _ => return json_err(500, "database error") }
+            let .Some(ch) = updated else { return json_err(404, "channel not found") }
+            record_audit_log(gid, me.id, me.username, "channel_update", "#${ch.name}", ch.topic, now_ms())
+            broadcast_guild_event(ctx.hub, gid, shared.ServerEvent.channel_updated(ch.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.Channel>(200, ch))
+        }
+
+        if rid == ROUTE_DELETE_CHANNEL {
+            let .Some(cid) = parse_id_param(req, 0) else { return json_err(400, "invalid channel id") }
+            let gid_opt = channel_guild_id(cid) catch { _ => return json_err(500, "database error") }
+            let .Some(gid) = gid_opt else { return json_err(404, "channel not found") }
+            let ok_mod = is_guild_mod(gid, me.id) catch { _ => return json_err(500, "database error") }
+            if !ok_mod {
+                return json_err(403, "moderator role required")
+            }
+            let res = delete_channel(cid) catch { _ => return json_err(500, "database error") }
+            let .Some((del_gid, outcome)) = res else { return json_err(404, "channel not found") }
+            match outcome {
+                .Ok => {
+                    record_audit_log(del_gid, me.id, me.username, "channel_delete", "canal #${cid}", "Canal eliminado", now_ms())
+                    broadcast_guild_event(ctx.hub, del_gid, shared.ServerEvent.channel_deleted(del_gid, cid))
+                    return http.Outcome.Reply(http.Response.text(200, r#"{"ok":true}"#).with_content_type("application/json"))
+                }
+                .Missing => return json_err(404, "channel not found")
+                .LastRemaining => return json_err(400, "cannot delete the last channel in a server")
+            }
+        }
+
+        if rid == ROUTE_UPDATE_ROLE {
+            if me.role != "owner" {
+                return json_err(403, "only the owner can change member roles")
+            }
+            let .Some(target_id) = parse_id_param(req, 0) else { return json_err(400, "invalid member id") }
+            if target_id == me.id {
+                return json_err(400, "cannot change your own role")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.UpdateRoleRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let role = payload.role.trim().clone()
+            if role != "admin" && role != "member" {
+                return json_err(400, "role must be admin or member")
+            }
+            let online = ctx.hub.online_user_ids().contains(target_id)
+            let updated = set_user_role(target_id, role, online) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(member) = updated else { return json_err(404, "member not found") }
+            ctx.hub.broadcast(shared.ServerEvent.member_updated(member.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.UserInfo>(200, member))
+        }
+
+        if rid == ROUTE_BAN_MEMBER {
+            if me.role != "owner" && me.role != "admin" {
+                return json_err(403, "moderator role required")
+            }
+            let .Some(target_id) = parse_id_param(req, 0) else { return json_err(400, "invalid member id") }
+            if target_id == me.id {
+                return json_err(400, "cannot ban yourself")
+            }
+            let target_opt = load_user_by_id(target_id, false) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(target) = target_opt else { return json_err(404, "member not found") }
+            if target.role == "owner" {
+                return json_err(403, "cannot ban the server owner")
+            }
+            let body_txt = std.text.from_utf8_slice(req.body_bytes()) catch {
+                _ => return json_err(400, "invalid utf-8 body")
+            }
+            let payload = std.json.decode<shared.BanMemberRequest>(body_txt) catch {
+                _ => return json_err(400, "invalid json payload")
+            }
+            let online = ctx.hub.online_user_ids().contains(target_id)
+            let updated = set_user_banned(target_id, payload.banned, online) catch {
+                _ => return json_err(500, "database error")
+            }
+            let .Some(member) = updated else { return json_err(404, "member not found") }
+            if payload.banned {
+                ctx.hub.disconnect_user(target_id)
+            }
+            ctx.hub.broadcast(shared.ServerEvent.member_updated(member.clone()))
+            return http.Outcome.Reply(http.Response.json<shared.UserInfo>(200, member))
+        }
+
+        json_err(404, "not found")
+    }
+
+    fn on_upgrade(_meta: http.RequestMeta, flight: http.FlightId, move detached: http.DetachedConn) -> Option<http.DetachedConn> {
+        let info = ctx.pending_ws.with_mutex { mut map =>
+            map.remove(flight.raw())
+        }
+        let .Some(pending) = info else {
+            return .Some(move detached)
+        }
+        let handoff = WsHandOff {
+            user_id: pending.user_id,
+            username: pending.username,
+            detached: move detached,
+        }
+        match ctx.ws_accept_tx.try_send(move handoff) {
+            .Ok(()) => .None
+            .Err(.Full { item }) => {
+                let WsHandOff { user_id: _, username: _, detached: d } = move item
+                .Some(move d)
+            }
+            .Err(.Closed { item }) => {
+                let WsHandOff { user_id: _, username: _, detached: d } = move item
+                .Some(move d)
+            }
+        }
+    }
+}

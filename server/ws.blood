@@ -1,0 +1,238 @@
+namespace server
+
+pub const WS_MAX_FRAME_BYTES: u64 = 1_048_576
+
+pub linear struct WsHandOff {
+    pub user_id: i64,
+    pub username: str,
+    pub detached: http.DetachedConn,
+}
+
+pub struct PendingWs {
+    pub user_id: i64,
+    pub username: str,
+}
+
+pub linear struct WsConnState {
+    pub client_id: u64,
+    pub user_id: i64,
+    pub username: str,
+    pub duplex: http.Duplex,
+    pub out_rx: std.sync.Channel<WsOutMsg>,
+    pub rx_buf: std.bytes.Bytes,
+    pub tx_buf: std.bytes.Bytes,
+    pub tx_off: u64,
+}
+
+priv fn eq_ascii_icase(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let ca = a.byte(i)
+        let cb = b.byte(i)
+        let la = if ca >= 'A' && ca <= 'Z' { ca + 32 } else { ca }
+        let lb = if cb >= 'A' && cb <= 'Z' { cb + 32 } else { cb }
+        if la != lb { return false }
+    }
+    true
+}
+
+pub fn build_ws_upgrade_head(req: http.Request) -> Option<http.ResponseHead> {
+    let .Some(upgrade) = req.header("upgrade") else { return .None }
+    if !eq_ascii_icase(upgrade.trim(), "websocket") { return .None }
+    let .Some(key) = req.header("sec-websocket-key") else { return .None }
+    let accept = http.websocket_accept_key(key)
+    if accept.is_empty() { return .None }
+    try {
+        let head = http.ResponseHead.new(101)
+        head = head.with_header("Upgrade", "websocket")?
+        head = head.with_header("Connection", "Upgrade")?
+        head = head.with_header("Sec-WebSocket-Accept", accept)?
+        .Some(move head)
+    } catch {
+        _ => .None
+    }
+}
+
+priv fn ws_queue_frame(mut tx_buf: std.bytes.Bytes, opcode: u8, payload: [u8]) {
+    let frame = http.ws_encode_frame(true, opcode, payload, .None)
+    tx_buf.push_bytes(frame.view_of())
+}
+
+priv fn ws_step_conn(move state: WsConnState, hub: Hub) -> (WsConnState, bool, bool) needs { std.sys.Net } {
+    let WsConnState { client_id, user_id, username, duplex, out_rx, rx_buf, tx_buf, tx_off } = move state
+    let moved = false
+    let alive = true
+
+    // Drain queued outbound JSON events and binary voice PCM frames from Hub into tx_buf.
+    let pending: Vec<WsOutMsg> = []
+    let _ = out_rx.drain(mut pending)
+    pending.drain_with { move msg =>
+        match move msg {
+            .Text(txt) => {
+                let mb = std.bytes.of_str(txt)
+                ws_queue_frame(mut tx_buf, http.WS_OPCODE_TEXT, mb.view_of())
+            }
+            .Binary(bin) => {
+                ws_queue_frame(mut tx_buf, http.WS_OPCODE_BINARY, bin.view_of())
+            }
+        }
+        moved = true
+    }
+    if out_rx.is_closed() {
+        ws_queue_frame(mut tx_buf, http.WS_OPCODE_CLOSE, [])
+        alive = false
+        moved = true
+    }
+
+    // Read inbound frames from client (non-blocking).
+    let chunk = std.bytes.Bytes.new()
+    let (next_d, flow) = http.Duplex.read(move duplex, mut chunk, 8192)
+    duplex = move next_d
+    match flow {
+        .Moved { n } => {
+            if n > 0 {
+                rx_buf.push_bytes(chunk.view_of())
+                moved = true
+            }
+        }
+        .Blocked => ()
+        .Ended => alive = false
+        .Failed { error: _ } => alive = false
+    }
+
+    // Decode complete frames; reply Pong to Ping and close on Close/Malformed.
+    while alive && rx_buf.len() > 0 {
+        let decoded = http.ws_decode_frame(rx_buf.view_of(), WS_MAX_FRAME_BYTES)
+        match decoded {
+            .Incomplete => break
+            .Frame { frame, consumed } => {
+                if frame.opcode == http.WS_OPCODE_PING {
+                    ws_queue_frame(mut tx_buf, http.WS_OPCODE_PONG, frame.payload.view_of())
+                } else if frame.opcode == http.WS_OPCODE_TEXT {
+                    let pv = frame.payload.view_of()
+                    if (try { std.text.from_utf8_slice(pv)? }) is .Ok(txt) {
+                        if (try { std.json.decode<shared.VoiceWsControl>(txt)? }) is .Ok(ctrl) {
+                            if ctrl.op == "voice_state" {
+                                if hub.voice_update_state(user_id, ctrl.muted, ctrl.deafened, ctrl.speaking) is .Some((vch, vlist)) {
+                                    hub.broadcast(shared.ServerEvent.voice_state(vch, vlist))
+                                }
+                            } else if ctrl.op == "voice_leave" {
+                                if hub.voice_leave(user_id) is .Some((vch, vlist)) {
+                                    hub.broadcast(shared.ServerEvent.voice_state(vch, vlist))
+                                }
+                            }
+                        }
+                    }
+                } else if frame.opcode == http.WS_OPCODE_BINARY {
+                    let pv = frame.payload.view_of()
+                    if pv.len() > 4 && pv.len() <= 4096 {
+                        let ch_u32: u32 = pv[0].to_u32() | (pv[1].to_u32() << 8) | (pv[2].to_u32() << 16) | (pv[3].to_u32() << 24)
+                        hub.relay_voice_pcm(user_id, ch_u32.to_u64().to_i64(), pv[4..pv.len()])
+                    }
+                } else if frame.opcode == http.WS_OPCODE_CLOSE {
+                    ws_queue_frame(mut tx_buf, http.WS_OPCODE_CLOSE, [])
+                    alive = false
+                }
+                let rem = std.bytes.Bytes.new()
+                let view = rx_buf.view_of()
+                if consumed < view.len() {
+                    rem.push_bytes(view[consumed..view.len()])
+                }
+                rx_buf = move rem
+                moved = true
+            }
+            .TooLarge { .. } => alive = false
+            .Malformed => alive = false
+        }
+    }
+
+    // Flush tx_buf non-blockingly.
+    if tx_off < tx_buf.len() {
+        let view = tx_buf.view_of()
+        let slice = view[tx_off..view.len()]
+        let (next_dw, wflow) = http.Duplex.write(move duplex, slice)
+        duplex = move next_dw
+        match wflow {
+            .Moved { n } => {
+                tx_off += n
+                if tx_off >= tx_buf.len() {
+                    tx_buf.clear()
+                    tx_off = 0
+                }
+                moved = true
+            }
+            .Blocked => ()
+            .Ended => alive = false
+            .Failed { error: _ } => alive = false
+        }
+    }
+
+    (WsConnState { client_id, user_id, username, duplex: move duplex, out_rx: move out_rx, rx_buf, tx_buf, tx_off }, alive, moved)
+}
+
+priv fn ws_close_conn(move state: WsConnState, hub: Hub) needs { std.sys.Net } {
+    let WsConnState { client_id, user_id: _, username: _, duplex, out_rx, rx_buf: _, tx_buf: _, tx_off: _ } = move state
+    duplex.close()
+    out_rx.close()
+    out_rx.release()
+    hub.unregister(client_id)
+}
+
+// shortcut: single-thread poll loop for WS connections, upgrade to Poller when scaling past ~100 concurrent clients
+pub fn run_ws_manager(
+    accept_rx: std.sync.Channel<WsHandOff>,
+    hub: Hub,
+    stop: std.sync.Shared<std.sync.Atomic<bool>>,
+) needs { std.sys.Net, std.sys.Clock } {
+    let conns: Vec<WsConnState> = Vec.new_linear<WsConnState>()
+    defer {
+        conns.drain_with { move c => ws_close_conn(move c, hub) }
+    }
+
+    while !(stop.with({ a => a.load(std.sync.Ordering.Acquire) })) {
+        let moved = false
+        loop {
+            match accept_rx.try_recv() {
+                .Ok(handoff) => {
+                    let WsHandOff { user_id, username, detached } = move handoff
+                    let duplex = http.Duplex.from_detached(move detached)
+                    let out_rx = std.sync.Channel.new<WsOutMsg>(256)
+                    let out_tx = out_rx.sink()
+                    let (client_id, _became_online) = hub.register(user_id, username, move out_tx)
+                    conns.push_linear(WsConnState {
+                        client_id,
+                        user_id,
+                        username,
+                        duplex: move duplex,
+                        out_rx: move out_rx,
+                        rx_buf: std.bytes.Bytes.new(),
+                        tx_buf: std.bytes.Bytes.new(),
+                        tx_off: 0,
+                    })
+                    moved = true
+                }
+                .Err(.Empty) => break
+                .Err(.Closed) => break
+            }
+        }
+
+        let n = conns.len()
+        let keep: Vec<WsConnState> = Vec.new_linear<WsConnState>()
+        for _ in 0..n {
+            let c = conns.pop_linear() catch { NotFound {} => break }
+            let (c2, alive, did_move) = ws_step_conn(move c, hub)
+            if did_move { moved = true }
+            if alive {
+                keep.push_linear(move c2)
+            } else {
+                ws_close_conn(move c2, hub)
+            }
+        }
+        conns.drain_with { move c => ws_close_conn(move c, hub) }
+        conns = move keep
+
+        if !moved {
+            std.sys.Clock.sleep(std.time.millis(8))
+        }
+    }
+}

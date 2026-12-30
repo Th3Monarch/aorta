@@ -1,0 +1,972 @@
+namespace client
+
+test "markdown parser extracts bold, italic, inline code, quote, and code block" {
+    let src = """
+Hello **bold** and *italic* with `code`
+
+> Wise note
+
+```blood
+let x = 1
+```
+"""
+    let blocks = parse_markdown(src)
+    assert blocks.len() == 3
+
+    match blocks[0] {
+        .Paragraph { spans } => {
+            let has_bold = false
+            let has_italic = false
+            let has_code = false
+            for sp in spans {
+                if sp.bold && sp.text == "bold" { has_bold = true }
+                if sp.italic && sp.text == "italic" { has_italic = true }
+                if sp.code && sp.text == "code" { has_code = true }
+            }
+            assert has_bold && has_italic && has_code
+        }
+        _ => assert false
+    }
+
+    assert blocks[1] is .Quote { .. }
+
+    match blocks[2] {
+        .CodeBlock { lang, code } => {
+            assert lang == "blood"
+            assert code == "let x = 1"
+        }
+        _ => assert false
+    }
+}
+
+test "apply_server_event reconciles create, dedup, edit, reaction, delete, and presence" {
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "alice", online: true },
+        members: [shared.UserInfo { id: 2, username: "bob", online: false }],
+    }
+    let m = shared.Message {
+        id: 10,
+        channel_id: 1,
+        author_id: 1,
+        author_name: "alice",
+        body: "hi",
+        created_at_ms: 1000,
+    }
+    apply_server_event(mut s, shared.ServerEvent.message_created(m.clone()))
+    apply_server_event(mut s, shared.ServerEvent.message_created(m.clone()))
+    assert s.messages_by_channel.lookup(1).unwrap_or([]).len() == 1
+
+    let m2 = shared.Message {
+        id: 10,
+        channel_id: 1,
+        author_id: 1,
+        author_name: "alice",
+        body: "edited",
+        created_at_ms: 1000,
+        edited: true,
+    }
+    apply_server_event(mut s, shared.ServerEvent.message_updated(m2))
+    assert s.messages_by_channel.lookup(1).unwrap_or([])[0].body == "edited"
+
+    apply_server_event(mut s, shared.ServerEvent.reaction_toggled(1, 10, "ðŸ”¥", 1, true, 1))
+    let rxs = s.messages_by_channel.lookup(1).unwrap_or([])[0].reactions
+    assert rxs.len() == 1 && rxs[0].count == 1 && rxs[0].reacted_by_me
+
+    apply_server_event(mut s, shared.ServerEvent.presence_changed(2, "bob", true))
+    assert s.members[0].online
+
+    apply_server_event(mut s, shared.ServerEvent.message_deleted(1, 10))
+    assert s.messages_by_channel.lookup(1).unwrap_or([]).len() == 0
+}
+
+test "fuzzy quick switcher ranks matching channel first" {
+    let s = AppState {
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general" },
+            shared.Channel { id: 2, guild_id: 1, name: "design-critique" },
+            shared.Channel { id: 3, guild_id: 1, name: "random" },
+        ],
+        quick_query: "dsgn",
+    }
+    let items = quick_items(s)
+    assert items.len() > 0
+    assert items[0].channel_id == 2
+}
+
+test "onboarding and workspace frames draw headlessly without trapping" {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+
+    let s_login = AppState { auth_mode: .Login, join_password: "secret" }
+    let scene_login = ui.Scene.open<Msg>(2048, 1280.0, 820.0)
+    let _ = scene_login.step_with(s_login, mut shell, text, draw)
+    assert scene_login.node_count() > 5
+
+    let s_reg = AppState { auth_mode: .Register, join_password: "secret", show_password: true }
+    let scene_reg = ui.Scene.open<Msg>(2048, 1280.0, 820.0)
+    let _ = scene_reg.step_with(s_reg, mut shell, text, draw)
+    assert scene_reg.node_count() > 5
+
+    let s_ws = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "alice", online: true, role: "owner" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", topic: "Welcome" },
+            shared.Channel { id: 2, guild_id: 1, name: "design", topic: "UI", unread: 3 },
+            shared.Channel { id: 9, guild_id: 0, name: "bob", kind: "dm", dm_peer_id: 2, dm_peer_name: "bob", unread: 1 },
+        ],
+        members: [
+            shared.UserInfo { id: 1, username: "alice", online: true, role: "owner" },
+            shared.UserInfo { id: 2, username: "bob", online: true, role: "member" },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        ws_connected: true,
+        quick_open: true,
+        search_open: true,
+        pins_open: true,
+        reply_to_id: .Some(1),
+        typing_users: [TypingEntry { channel_id: 1, user_id: 2, username: "bob", expires_tick: 999 }],
+    }
+    s_ws.messages_by_channel.insert(1, [
+        shared.Message {
+            id: 1,
+            channel_id: 1,
+            author_id: 1,
+            author_name: "alice",
+            body: "Hello **Vein** @alice with `code`",
+            created_at_ms: 1_700_000_000_000,
+            pinned: true,
+            reply_to_id: 1,
+            reply_author: "bob",
+            reply_preview: "hi",
+            reactions: [shared.ReactionSummary { emoji: "ðŸ”¥", count: 2, reacted_by_me: true }],
+            attachments: [
+                shared.Attachment { id: "img1", filename: "shot.png", content_type: "image/png", size_bytes: 2048, is_image: true },
+                shared.Attachment { id: "f1", filename: "notes.md", content_type: "text/plain", size_bytes: 512, is_image: false },
+            ],
+        },
+    ])
+    s_ws.channels.push(shared.Channel { id: 10, guild_id: 1, name: "sala-abierta", kind: "voice" })
+    s_ws.voice_channel_id = 10
+    s_ws.voice_states = [
+        shared.VoiceParticipant { channel_id: 10, user_id: 1, username: "alice", muted: false, deafened: false, speaking: true },
+        shared.VoiceParticipant { channel_id: 10, user_id: 2, username: "bob", muted: true, deafened: false, speaking: false },
+    ]
+    s_ws.pending_messages = [
+        PendingMessage { client_msg_id: "pm1", channel_id: 1, body: "enviando...", status: .Sending },
+        PendingMessage { client_msg_id: "pm2", channel_id: 1, body: "fallido", status: .Failed, error: "sin red" },
+    ]
+    s_ws.inspecting_member_id = .Some(2)
+    s_ws.pending_attachments = [shared.Attachment { id: "p1", filename: "draft.txt", content_type: "text/plain", size_bytes: 120, is_image: false }]
+    s_ws.profile_open = true
+    s_ws.profile_accent = "#E8B4A0"
+    let scene_ws = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = scene_ws.step_with(s_ws, mut shell, text, draw)
+    assert scene_ws.node_count() > 25
+
+    // Verify DM mode renders headlessly.
+    let s_dm = AppState {
+        screen: .Workspace,
+        dm_mode: true,
+        me: shared.UserInfo { id: 1, username: "alice", online: true, role: "owner" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [shared.Channel { id: 9, guild_id: 0, name: "bob", kind: "dm", dm_peer_id: 2, dm_peer_name: "bob" }],
+        members: [shared.UserInfo { id: 1, username: "alice", online: true }, shared.UserInfo { id: 2, username: "bob", online: true }],
+        active_channel_id: 9,
+    }
+    let scene_dm = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = scene_dm.step_with(s_dm, mut shell, text, draw)
+    assert scene_dm.node_count() > 15
+}
+
+test "V05 drafts persist per channel and V04 pending dedup cleans up cleanly" {
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "alice", online: true },
+        guilds: [shared.Guild { id: 1, name: "A" }, shared.Guild { id: 2, name: "B" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general" },
+            shared.Channel { id: 2, guild_id: 1, name: "design" },
+        ],
+        guild_members: [
+            shared.GuildMember { guild_id: 1, user_id: 1, role: "admin", banned: false },
+            shared.GuildMember { guild_id: 2, user_id: 1, role: "member", banned: false },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        draft: "borrador canal 1",
+    }
+    assert guild_role_of(s, 1, 1) == "admin"
+    assert guild_role_of(s, 2, 1) == "member"
+
+    switch_active_channel(mut s, 2)
+    assert s.draft == ""
+    s.draft = "borrador canal 2"
+    switch_active_channel(mut s, 1)
+    assert s.draft == "borrador canal 1"
+
+    // Incoming WS message for another channel does not clobber current draft.
+    s.pending_messages.push(PendingMessage {
+        client_msg_id: "c-1-1",
+        channel_id: 1,
+        body: "hola",
+        status: .Sending,
+    })
+    apply_server_event(mut s, shared.ServerEvent.message_created(shared.Message {
+        id: 77,
+        channel_id: 2,
+        author_id: 2,
+        author_name: "bob",
+        body: "otro canal",
+        created_at_ms: 1000,
+    }))
+    assert s.draft == "borrador canal 1"
+
+    // Confirming matching client_msg_id removes pending entry and deduplicates.
+    apply_server_event(mut s, shared.ServerEvent.message_created(shared.Message {
+        id: 78,
+        channel_id: 1,
+        author_id: 1,
+        author_name: "alice",
+        body: "hola",
+        client_msg_id: "c-1-1",
+        created_at_ms: 1001,
+    }))
+    apply_server_event(mut s, shared.ServerEvent.message_created(shared.Message {
+        id: 78,
+        channel_id: 1,
+        author_id: 1,
+        author_name: "alice",
+        body: "hola",
+        client_msg_id: "c-1-1",
+        created_at_ms: 1001,
+    }))
+    assert s.pending_messages.len() == 0
+    assert s.messages_by_channel.lookup(1).unwrap_or([]).len() == 1
+}
+
+test "MD mode leaves server cleanly even with 0 DMs and avoids voice channels" {
+    let cmd_ch = std.sync.Channel.new<NetCmd>(32)
+    let ev_ch = std.sync.Channel.new<NetEvent>(32)
+    let cmd_tx = cmd_ch.sink()
+    let mut_cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "alice", online: true },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
+            shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
+        ],
+        members: [
+            shared.UserInfo { id: 1, username: "alice", online: true },
+            shared.UserInfo { id: 2, username: "bob", online: true },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        draft: "en general",
+    }
+
+    // Clicking MD with 0 DMs leaves the server immediately (active_channel_id becomes 0).
+    handle_msg(mut s, .ToggleDmMode, mut mut_cmds, cmd_tx, ev_ch)
+    assert s.dm_mode
+    assert s.active_channel_id == 0
+
+    // Render DM Home headlessly with 0 DMs.
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    let scene_dm0 = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = scene_dm0.step_with(s, mut shell, text, draw)
+    assert scene_dm0.node_count() > 15
+
+    // Returning from MD goes back to text channel #general (never voice channel 2).
+    handle_msg(mut s, .ToggleDmMode, mut mut_cmds, cmd_tx, ev_ch)
+    assert !s.dm_mode
+    assert s.active_channel_id == 1
+    assert s.draft == "en general"
+
+    // Creating a new server switches immediately into it with owner membership.
+    apply_net_event(mut s, NetEvent.GuildCreated {
+        data: shared.CreateGuildResponse {
+            guild: shared.Guild { id: 5, name: "Lab 2" },
+            channel: shared.Channel { id: 50, guild_id: 5, name: "general", kind: "text" },
+            voice_channel: .Some(shared.Channel { id: 51, guild_id: 5, name: "sala-abierta", kind: "voice" }),
+            membership: .Some(shared.GuildMember { guild_id: 5, user_id: 1, role: "owner", banned: false }),
+        },
+    }, cmd_tx)
+    assert s.active_guild_id == 5
+    assert s.active_channel_id == 50
+    assert is_owner_in_active_guild(s)
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}
+
+
+test "profile popover and 2-pane settings tabs render cleanly headlessly" {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    let base = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo {
+            id: 1,
+            username: "m0_narca",
+            online: true,
+            role: "owner",
+            display_name: "Monarca",
+            pronouns: "Ã‰l/ellos",
+            presence_status: "online",
+            bio: "Construyendo Vein en Blood.",
+            status_text: "En lÃ­nea",
+            accent_hex: "#E0122F",
+            banner_hex: "#3B0A18",
+            avatar_frame: "crimson",
+            badges: "founder,blood,serum",
+        },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
+        members: [
+            shared.UserInfo {
+                id: 1, username: "m0_narca", online: true, role: "owner",
+                display_name: "Monarca", pronouns: "Ã‰l/ellos", presence_status: "online",
+                bio: "Construyendo Vein.", banner_hex: "#3B0A18", avatar_frame: "crimson", badges: "founder,blood",
+            },
+            shared.UserInfo {
+                id: 2, username: "bob", online: true, role: "member",
+                display_name: "Roberto", pronouns: "Ã‰l", presence_status: "dnd",
+                status_text: "Compilando...", bio: "Beta tester", banner_hex: "#253630", avatar_frame: "emerald", badges: "voice,builder",
+            },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        user_popover_open: true,
+    }
+
+    let sc_pop = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_pop.step_with(base.clone(), mut shell, text, draw)
+    assert sc_pop.node_count() > 25
+
+    // Verify all 3 settings tabs + rich member card render without trapping.
+    let s_acct = base.clone()
+    s_acct.user_popover_open = false
+    s_acct.profile_open = true
+    s_acct.settings_tab = .Account
+    s_acct.acct_editing_username = true
+    let sc_acct = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_acct.step_with(s_acct, mut shell, text, draw)
+    assert sc_acct.node_count() > 25
+
+    let s_prof = base.clone()
+    s_prof.user_popover_open = false
+    s_prof.profile_open = true
+    s_prof.settings_tab = .Profile
+    s_prof.profile_display_name = "Monarca"
+    s_prof.profile_pronouns = "Ã‰l/ellos"
+    s_prof.profile_badges = "founder,blood,serum"
+    s_prof.profile_avatar_frame = "rose"
+    let sc_prof = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_prof.step_with(s_prof, mut shell, text, draw)
+    assert sc_prof.node_count() > 35
+
+    let s_sec = base.clone()
+    s_sec.user_popover_open = false
+    s_sec.profile_open = true
+    s_sec.settings_tab = .Security
+    s_sec.inspecting_member_id = .Some(2)
+    let sc_sec = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_sec.step_with(s_sec, mut shell, text, draw)
+    assert sc_sec.node_count() > 30
+}
+
+test "all 8 server settings tabs render headlessly without trapping" {
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    let tabs: [GuildSettingsTab; 8] = [.Profile, .Tag, .Members, .Roles, .Invites, .AuditLog, .Bans, .AutoMod]
+    for i in 0..8u64 {
+        let s = AppState {
+            screen: .Workspace,
+            me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+            guilds: [shared.Guild {
+                id: 1, name: "Vein HQ", description: "Santuario oficial",
+                banner_hex: "#7A112E", accent_hex: "#E0122F", tag: "VEIN", tag_hex: "#E8B4A0",
+                automod_words: "spam,estafa", verification_level: "medium",
+            }],
+            channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
+            members: [
+                shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+                shared.UserInfo { id: 2, username: "elena", online: true, role: "member" },
+            ],
+            guild_members: [
+                shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false },
+                shared.GuildMember { guild_id: 1, user_id: 2, role: "member", banned: false, custom_role_id: 7 },
+            ],
+            guild_roles: [shared.GuildRole { id: 7, guild_id: 1, name: "VIP", color_hex: "#34D399", is_admin: false, position: 1 }],
+            guild_invites: [shared.GuildInvite { code: "abc12345", guild_id: 1, creator_id: 1, creator_name: "monarca", max_uses: 5, uses: 1, created_at_ms: 1_700_000_000_000 }],
+            audit_logs: [shared.AuditLogEntry { id: 1, guild_id: 1, actor_id: 1, actor_name: "monarca", action: "guild_update", target: "Vein HQ", detail: "Etiqueta VEIN", created_at_ms: 1_700_000_000_000 }],
+            active_guild_id: 1,
+            active_channel_id: 1,
+            edit_guild_open: true,
+            guild_settings_tab: tabs[i].clone(),
+            edit_guild_name: "Vein HQ",
+            edit_guild_desc: "Santuario oficial",
+            edit_guild_tag: "VEIN",
+            edit_guild_tag_hex: "#E8B4A0",
+            edit_guild_banner_hex: "#7A112E",
+            edit_guild_accent_hex: "#E0122F",
+            edit_guild_automod: "spam,estafa",
+        }
+        let sc = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+        let _ = sc.step_with(s, mut shell, text, draw)
+        assert sc.node_count() > 25
+    }
+}
+
+test "discord chat date dividers, 12h time, emoji picker, action menu, delete confirm, and forward" {
+    // 2026-12-29 21:16:00 UTC
+    let ts: i64 = 1798578960000
+    assert format_date_es(ts) == "29 de diciembre de 2026"
+    assert format_time_12h_es(ts) == "9:16 p. m."
+    assert format_date_es(0) == "Hoy"
+
+    let cmd_ch = std.sync.Channel.new<NetCmd>(32)
+    let ev_ch = std.sync.Channel.new<NetEvent>(32)
+    let cmd_tx = cmd_ch.sink()
+    let cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ", tag: "VEIN", banner_hex: "#7A112E" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
+            shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
+        ],
+        members: [shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca" }],
+        guild_members: [shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false, custom_role_id: 1 }],
+        guild_roles: [shared.GuildRole { id: 1, guild_id: 1, name: "Monarca", color_hex: "#F5B759", is_admin: true, position: 1 }],
+        active_guild_id: 1,
+        active_channel_id: 1,
+    }
+    s.messages_by_channel.insert(1, [
+        shared.Message {
+            id: 10, channel_id: 1, author_id: 1, author_name: "monarca", body: "Hola", created_at_ms: ts,
+            reactions: [shared.ReactionSummary { emoji: "ðŸ”¥", count: 2, reacted_by_me: true }],
+        },
+    ])
+
+    // Insert emoji into composer draft.
+    handle_msg(mut s, .OpenComposerEmojiPicker, mut cmds, cmd_tx, ev_ch)
+    assert s.emoji_picker_open
+    handle_msg(mut s, .ChooseEmoji("ðŸ©¸"), mut cmds, cmd_tx, ev_ch)
+    assert s.draft == "ðŸ©¸" && !s.emoji_picker_open
+
+    // Headless render of chat menu, emoji picker, delete confirm, and forward modal.
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+
+    s.context_message_id = .Some(10)
+    let sc_menu = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_menu.step_with(s.clone(), mut shell, text, draw)
+    assert sc_menu.node_count() > 25
+
+    s.context_message_id = .None
+    s.emoji_picker_open = true
+    s.emoji_target = .Reaction(10)
+    let sc_ep = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_ep.step_with(s.clone(), mut shell, text, draw)
+    assert sc_ep.node_count() > 30
+
+    s.emoji_picker_open = false
+    handle_msg(mut s, .RequestDeleteMessage(10), mut cmds, cmd_tx, ev_ch)
+    assert s.confirm_delete_msg_id == .Some(10)
+    let sc_del = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_del.step_with(s.clone(), mut shell, text, draw)
+    assert sc_del.node_count() > 25
+
+    handle_msg(mut s, .CancelDeleteMessage, mut cmds, cmd_tx, ev_ch)
+    assert s.confirm_delete_msg_id is .None
+    s.forward_message_id = .Some(10)
+    let sc_fw = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_fw.step_with(s.clone(), mut shell, text, draw)
+    assert sc_fw.node_count() > 25
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}
+
+
+priv fn motion_test_on(mut s: AppState, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .ToggleUserPopover => s.user_popover_open = !s.user_popover_open
+        .CloseUserPopover => s.user_popover_open = false
+        .OpenSettings(tab) => { s.profile_open = true; s.settings_tab = tab }
+        .SelectSettingsTab(tab) => s.settings_tab = tab
+        .CloseProfile => s.profile_open = false
+        .OpenEditGuild => { s.edit_guild_open = true; s.guild_settings_tab = .Profile }
+        .SelectGuildSettingsTab(tab) => s.guild_settings_tab = tab
+        .CloseEditGuild => s.edit_guild_open = false
+        .SelectChannel(cid) => s.active_channel_id = cid
+        .ToggleDmMode => s.dm_mode = !s.dm_mode
+        .ToggleMembers => s.show_members = !s.show_members
+        _ => ()
+    }
+    cmds
+}
+
+priv fn step_motion_frame(mut sc: ui.Scene<Msg>, mut s: AppState, mut sh: ui.FakeShell, t_ns: u64) {
+    let text = ui.OutlineText {}
+    sc.input_with(mut s, .Tick { now_ns: t_ns }, draw, motion_test_on)
+    let _ = sc.step_with(s, mut sh, text, draw)
+}
+
+test "fluid transitions animate opens, closes, tab switches, channel switches, and settle cleanly" {
+    let shell = ui.FakeShell {}
+    let frame_ns: u64 = 16_666_667
+    let t: u64 = frame_ns
+
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }, shared.Guild { id: 2, name: "Lab" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
+            shared.Channel { id: 2, guild_id: 1, name: "random", kind: "text" },
+            shared.Channel { id: 3, guild_id: 2, name: "dev", kind: "text" },
+        ],
+        members: [
+            shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+            shared.UserInfo { id: 2, username: "elena", online: true, role: "member" },
+        ],
+        guild_members: [
+            shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false },
+            shared.GuildMember { guild_id: 2, user_id: 1, role: "owner", banned: false },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        show_members: true,
+    }
+    s.messages_by_channel.insert(1, [
+        shared.Message { id: 10, channel_id: 1, author_id: 1, author_name: "monarca", body: "Hola", created_at_ms: 1_700_000_000_000 },
+    ])
+    s.messages_by_channel.insert(2, [
+        shared.Message { id: 11, channel_id: 2, author_id: 2, author_name: "elena", body: "En random", created_at_ms: 1_700_000_005_000 },
+    ])
+
+    let sc = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    // Initial frame settles immediately.
+    step_motion_frame(mut sc, mut s, mut shell, t)
+
+    // 1. Open user popover -> creates active tracks & wants_frame.
+    ui.dispatch_with(mut sc, mut s, .ToggleUserPopover, draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.motion.items.len() > 0 && sc.wants_frame()
+
+    // Dual-layer hit test: clicking backdrop (10, 10) hits pop_bg.
+    let pop_bg_id = ui.key("app_root").child("ws_root").child("pop_bg")
+    assert sc.pick(.Control, 10.0, 10.0) == sc.control(pop_bg_id)
+
+    // Advance to settle, then close -> creates exit ghosts and settles cleanly.
+    for _ in 0..45 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+    ui.dispatch_with(mut sc, mut s, .CloseUserPopover, draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.slab.shown.exiting_from.to_u64() < sc.slab.shown.id.len()
+    for _ in 0..90 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+    assert sc.slab.shown.exiting_from.to_u64() == sc.slab.shown.id.len()
+    assert sc.motion.items.len() == 0
+
+    // 2. Open User Settings -> animates & dual-layer hit-test protects modal center.
+    ui.dispatch_with(mut sc, mut s, .OpenSettings(.Account), draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.motion.items.len() > 0 && sc.wants_frame()
+    for _ in 0..45 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+
+    // Click inside modal center (640, 410) must NOT hit backdrop close handler.
+    let bg_id = ui.key("app_root").child("ws_root").child("pf_bg")
+    let modal_id = ui.key("app_root").child("ws_root").child("pf_layer").child("pf_modal")
+    let tab1_id = modal_id.child("pf_rail").child("pf_tab_1")
+    let hit_out = sc.pick(.Control, 10.0, 10.0)
+    let hit_in = sc.pick(.Control, 640.0, 410.0)
+    assert hit_out == sc.control(bg_id)
+    assert hit_in != sc.control(bg_id)
+    assert sc.slab.shown.find(modal_id) is .Some
+    sc.input_with(mut s, .Down { x: 640.0, y: 410.0 }, draw, motion_test_on)
+    sc.input_with(mut s, .Up { x: 640.0, y: 410.0 }, draw, motion_test_on)
+    assert s.profile_open
+
+    // Click interactive tab pf_tab_1 inside dual-layer pf_layer -> switches to .Profile!
+    let .Some(tab1_row) = sc.slab.shown.find(tab1_id) else { assert false; return }
+    let tr = sc.slab.shown.presented[tab1_row]
+    let tx = tr.x + tr.w * 0.5
+    let ty = tr.y + tr.h * 0.5
+    sc.input_with(mut s, .Down { x: tx, y: ty }, draw, motion_test_on)
+    sc.input_with(mut s, .Up { x: tx, y: ty }, draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert s.settings_tab == .Profile
+    assert sc.motion.items.len() > 0
+
+    // Switch settings tab (.Profile -> .Security).
+    ui.dispatch_with(mut sc, mut s, .SelectSettingsTab(.Security), draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    for _ in 0..60 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+    ui.dispatch_with(mut sc, mut s, .CloseProfile, draw, motion_test_on)
+    for _ in 0..60 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+
+    // 3. Open Server Settings and cycle tabs (.Profile -> .Roles -> .AuditLog).
+    ui.dispatch_with(mut sc, mut s, .OpenEditGuild, draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.motion.items.len() > 0
+    ui.dispatch_with(mut sc, mut s, .SelectGuildSettingsTab(.Roles), draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    ui.dispatch_with(mut sc, mut s, .SelectGuildSettingsTab(.AuditLog), draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    ui.dispatch_with(mut sc, mut s, .CloseEditGuild, draw, motion_test_on)
+    for _ in 0..60 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+
+    // 4. Switch channel, DM mode, and members drawer.
+    ui.dispatch_with(mut sc, mut s, .SelectChannel(2), draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.motion.items.len() > 0
+    ui.dispatch_with(mut sc, mut s, .ToggleDmMode, draw, motion_test_on)
+    ui.dispatch_with(mut sc, mut s, .ToggleMembers, draw, motion_test_on)
+    t += frame_ns
+    step_motion_frame(mut sc, mut s, mut shell, t)
+    assert sc.wants_frame()
+    for _ in 0..90 { t += frame_ns; step_motion_frame(mut sc, mut s, mut shell, t) }
+    assert sc.slab.shown.exiting_from.to_u64() == sc.slab.shown.id.len()
+    assert sc.motion.items.len() == 0
+}
+
+test "32-asset pack keys, presets clear hex, and headless views render cleanly" {
+    assert PACK_ASSET_KEYS.len() == 32
+    assert PACK_ASSET_KEYS[0] == "a01_dm_backdrop"
+    assert PACK_ASSET_KEYS[31] == "a32_empty_audit"
+
+    let cmd_ch = std.sync.Channel.new<NetCmd>(16)
+    let ev_ch = std.sync.Channel.new<NetEvent>(16)
+    let cmd_tx = cmd_ch.sink()
+    let cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo {
+            id: 1,
+            username: "monarca",
+            online: true,
+            role: "owner",
+            avatar_frame: "ember",
+            badges: "founder,blood",
+            banner_id: "pack:a13_banner_crimson_velvet",
+        },
+        guilds: [
+            shared.Guild { id: 1, name: "Vein HQ" },
+            shared.Guild { id: 2, name: "Forge", icon_id: "pack:a20_guild_emblem_forge", banner_id: "pack:a18_banner_ember_forge" },
+        ],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
+            shared.Channel { id: 2, guild_id: 1, name: "random", kind: "text" },
+            shared.Channel { id: 3, guild_id: 1, name: "sala-voz", kind: "voice" },
+        ],
+        members: [
+            shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", avatar_frame: "ember", badges: "founder,blood" },
+        ],
+        guild_members: [
+            shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false },
+            shared.GuildMember { guild_id: 2, user_id: 1, role: "owner", banned: false },
+        ],
+        active_guild_id: 1,
+        active_channel_id: 2,
+        voice_channel_id: 3,
+        show_members: true,
+        profile_banner_hex: "#E0122F",
+        edit_guild_banner_hex: "#7A112E",
+    }
+
+    handle_msg(mut s, .SetProfileBannerPreset("pack:a15_banner_rose_alchemy"), mut cmds, cmd_tx, ev_ch)
+    assert s.profile_banner_id == "pack:a15_banner_rose_alchemy"
+    assert s.profile_banner_hex.is_empty()
+
+    handle_msg(mut s, .SetEditGuildBannerPreset("pack:a16_banner_emerald_pulse"), mut cmds, cmd_tx, ev_ch)
+    assert s.edit_guild_banner_id == "pack:a16_banner_emerald_pulse"
+    assert s.edit_guild_banner_hex.is_empty()
+
+    handle_msg(mut s, .SetEditGuildIconPreset("pack:a21_guild_emblem_nexus"), mut cmds, cmd_tx, ev_ch)
+    assert s.edit_guild_icon_id == "pack:a21_guild_emblem_nexus"
+
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+
+    // Empty channel + connected voice bar render.
+    let sc_emp = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_emp.step_with(s.clone(), mut shell, text, draw)
+    assert sc_emp.node_count() > 40
+
+    // DM mode with no peers renders dm_home + empty audit art slot.
+    let s_dm = s.clone()
+    s_dm.dm_mode = true
+    s_dm.active_channel_id = 0
+    let sc_dm = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_dm.step_with(s_dm, mut shell, text, draw)
+    assert sc_dm.node_count() > 30
+
+    // Profile modal open on .Profile tab with ember frame + pack banner.
+    let s_pf = s.clone()
+    s_pf.profile_open = true
+    s_pf.settings_tab = .Profile
+    s_pf.profile_avatar_frame = "ember"
+    let sc_pf = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_pf.step_with(s_pf, mut shell, text, draw)
+    assert sc_pf.node_count() > 50
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}
+
+
+test "settings save, hex override, upload queue, and right-panel member card handoff" {
+    let cmd_ch = std.sync.Channel.new<NetCmd>(32)
+    let ev_ch = std.sync.Channel.new<NetEvent>(32)
+    let cmd_tx = cmd_ch.sink()
+    let cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
+        members: [shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" }],
+        guild_members: [shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false }],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        show_members: true,
+    }
+
+    // 1. Right-panel member card -> 'Editar perfil' clears inspecting_member_id and opens Perfiles cleanly.
+    handle_msg(mut s, .OpenMemberCard(1), mut cmds, cmd_tx, ev_ch)
+    assert s.inspecting_member_id == .Some(1)
+    handle_msg(mut s, .OpenSettings(.Profile), mut cmds, cmd_tx, ev_ch)
+    assert s.profile_open
+    assert s.inspecting_member_id is .None
+    assert !s.edit_guild_open
+    assert !profile_has_unsaved_changes(s)
+
+    // 2. Preset -> Hex override clears banner_id for profile.
+    handle_msg(mut s, .SetProfileBannerPreset("pack:a16_banner_emerald_pulse"), mut cmds, cmd_tx, ev_ch)
+    assert s.profile_banner_id == "pack:a16_banner_emerald_pulse"
+    assert s.profile_banner_hex.is_empty()
+    assert profile_has_unsaved_changes(s)
+    handle_msg(mut s, .SetProfileBannerHex { value: "#34D399" }, mut cmds, cmd_tx, ev_ch)
+    assert s.profile_banner_hex == "#34D399"
+    assert s.profile_banner_id.is_empty()
+
+    // 3. SubmitProfile optimistically updates me + members, clears dirty state, and closes modal.
+    handle_msg(mut s, .SetProfileBannerPreset("pack:a15_banner_rose_alchemy"), mut cmds, cmd_tx, ev_ch)
+    handle_msg(mut s, .SetProfileAvatarFrame("ember"), mut cmds, cmd_tx, ev_ch)
+    handle_msg(mut s, .SubmitProfile, mut cmds, cmd_tx, ev_ch)
+    assert !s.profile_open
+    assert s.me.banner_id == "pack:a15_banner_rose_alchemy"
+    assert s.me.avatar_frame == "ember"
+    assert s.members[0].banner_id == "pack:a15_banner_rose_alchemy"
+    assert s.members[0].avatar_frame == "ember"
+    assert !profile_has_unsaved_changes(s)
+
+    // 4. Server Settings: OpenEditGuild closes other overlays; Preset -> Hex clears banner_id; SubmitEditGuild updates optimistically & closes.
+    handle_msg(mut s, .OpenMemberCard(1), mut cmds, cmd_tx, ev_ch)
+    handle_msg(mut s, .OpenEditGuild, mut cmds, cmd_tx, ev_ch)
+    assert s.edit_guild_open && s.inspecting_member_id is .None && !s.profile_open
+    assert !guild_has_unsaved_changes(s)
+
+    handle_msg(mut s, .SetEditGuildIconPreset("pack:a21_guild_emblem_nexus"), mut cmds, cmd_tx, ev_ch)
+    handle_msg(mut s, .SetEditGuildBannerPreset("pack:a16_banner_emerald_pulse"), mut cmds, cmd_tx, ev_ch)
+    assert guild_has_unsaved_changes(s)
+    handle_msg(mut s, .SetEditGuildBannerHex { value: "#60A5FA" }, mut cmds, cmd_tx, ev_ch)
+    assert s.edit_guild_banner_hex == "#60A5FA" && s.edit_guild_banner_id.is_empty()
+
+    handle_msg(mut s, .SetEditGuildBannerPreset("pack:a16_banner_emerald_pulse"), mut cmds, cmd_tx, ev_ch)
+    handle_msg(mut s, .SubmitEditGuild, mut cmds, cmd_tx, ev_ch)
+    assert !s.edit_guild_open
+    assert s.guilds[0].icon_id == "pack:a21_guild_emblem_nexus"
+    assert s.guilds[0].banner_id == "pack:a16_banner_emerald_pulse"
+    assert s.guilds[0].banner_hex.is_empty()
+    assert !guild_has_unsaved_changes(s)
+
+    // 5. NetEvent.GuildUpdated & NetEvent.ChannelUpdated reconcile state directly from HTTP response.
+    let updated_g = shared.Guild { id: 1, name: "Vein Sanctum", banner_id: "pack:a17_banner_amethyst_vein", icon_id: "pack:a22_guild_emblem_sanctum" }
+    apply_net_event(mut s, NetEvent.GuildUpdated { guild: updated_g }, cmd_tx)
+    assert s.guilds[0].name == "Vein Sanctum" && s.guilds[0].banner_id == "pack:a17_banner_amethyst_vein"
+    let updated_c = shared.Channel { id: 1, guild_id: 1, name: "general", topic: "Actualizado", kind: "text" }
+    apply_net_event(mut s, NetEvent.ChannelUpdated { channel: updated_c }, cmd_tx)
+    assert s.channels[0].topic == "Actualizado"
+
+    // 6. Uploaded banner clears *_banner_hex and queues image download.
+    s.profile_banner_hex = "#E0122F"
+    s.edit_guild_banner_hex = "#7A112E"
+    apply_net_event(mut s, NetEvent.Uploaded {
+        target: .Banner,
+        attachment: shared.Attachment { id: "up_bn_1", filename: "bn.png", content_type: "image/png", size_bytes: 1200, is_image: true },
+    }, cmd_tx)
+    assert s.profile_banner_id == "up_bn_1" && s.profile_banner_hex.is_empty()
+    apply_net_event(mut s, NetEvent.Uploaded {
+        target: .GuildBanner,
+        attachment: shared.Attachment { id: "up_gbn_1", filename: "gbn.png", content_type: "image/png", size_bytes: 1200, is_image: true },
+    }, cmd_tx)
+    assert s.edit_guild_banner_id == "up_gbn_1" && s.edit_guild_banner_hex.is_empty()
+
+    // Ensure modal feedback & dirty indicators render cleanly in headless Scene.
+    s.profile_open = true
+    s.settings_tab = .Profile
+    s.toast = "Error de prueba"
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    let sc_pf = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_pf.step_with(s.clone(), mut shell, text, draw)
+    assert sc_pf.node_count() > 50
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}
+
+test "user prefs json roundtrip preserves audio and appearance settings" {
+    let p = UserPrefs {
+        audio_in_dev: 1,
+        audio_out_dev: 2,
+        audio_in_gain: 130,
+        audio_out_vol: 85,
+        audio_vad_thresh: 9,
+        bg_preset: "obsidian_silk",
+        bg_custom_path: "C:/wall/custom.png",
+        bg_blur: 10,
+        bg_contrast: 120,
+        bg_brightness: 90,
+        bg_saturation: 110,
+        bg_scrim_dim: 42,
+        panel_opacity: 76,
+        show_canopy: true,
+    }
+    let enc = std.json.encode<UserPrefs>(p.clone())
+    let dec = try { std.json.decode<UserPrefs>(enc)? } catch { _ => UserPrefs {} }
+    assert dec == p
+    assert bg_file_for_preset("emerald_eclipse") == "bg_emerald_eclipse.png"
+    assert bg_file_for_preset("unknown") == "bg_vein_hero.png"
+}
+
+test "imgfx native blur contrast brightness saturation stays bounded" {
+    provide { VeinImgFxSys } {
+        let w: i32 = 16
+        let h: i32 = 16
+        let total: u64 = (w * h * 4).to_u64()
+        let src = std.bytes.Bytes.with_capacity(total)
+        let dst = std.bytes.Bytes.with_capacity(total)
+        for i in 0..total {
+            let m = i % 4
+            if m == 0 { src.push_byte(((i / 4) % 16).to_u8() * 16u8) }
+            else if m == 1 { src.push_byte(120u8) }
+            else if m == 2 { src.push_byte(200u8) }
+            else { src.push_byte(255u8) }
+            dst.push_byte(0u8)
+        }
+        let ok0 = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 0, 100, 100, 100)
+        assert ok0 == 1
+        assert dst.view_of()[3] == 255u8
+        assert dst.view_of()[0] == src.view_of()[0]
+
+        let ok1 = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 8, 180, 150, 0)
+        assert ok1 == 1
+        // With saturation=0%, R == G == B for every output pixel.
+        let dv = dst.view_of()
+        assert dv[3] == 255u8
+        assert dv[0] == dv[1] && dv[1] == dv[2]
+
+        // Invalid dimensions safely return 0.
+        let bad = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), 0, h, 0, 100, 100, 100)
+        assert bad == 0
+    }
+}
+
+test "audio device enumeration returns safely on host" {
+    provide { VeinAudioSys } {
+        let (ins, outs) = enum_audio_devices()
+        assert ins.len() <= 16 && outs.len() <= 16
+        assert VeinAudioSys.input_count() >= 0
+        assert VeinAudioSys.output_count() >= 0
+    }
+}
+
+test "voice audio and appearance tabs render and escape closes active overlays" {
+    let cmd_ch = std.sync.Channel.new<NetCmd>(32)
+    let ev_ch = std.sync.Channel.new<NetEvent>(32)
+    let cmd_tx = cmd_ch.sink()
+    let cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca", banner_hex: "#7A112E" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [
+            shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
+            shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
+        ],
+        members: [
+            shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca" },
+            shared.UserInfo { id: 2, username: "elena", online: true, role: "member", display_name: "Elena", accent_hex: "#34D399" },
+        ],
+        voice_states: [
+            shared.VoiceParticipant { user_id: 1, username: "monarca", channel_id: 2, muted: false, deafened: false, speaking: true },
+            shared.VoiceParticipant { user_id: 2, username: "elena", channel_id: 2, muted: true, deafened: false, speaking: false },
+        ],
+        voice_channel_id: 2,
+        local_speaking: true,
+        active_guild_id: 1,
+        active_channel_id: 1,
+        audio_inputs: ["Micrófono de prueba"],
+        audio_outputs: ["Altavoces de prueba"],
+        audio_level: 34,
+        mic_test_active: true,
+        profile_open: true,
+        settings_tab: .VoiceAudio,
+    }
+    let m1 = shared.Message { id: 10, channel_id: 1, author_id: 1, author_name: "monarca", body: "Probando barra de hover", created_at_ms: 1798578960000 }
+    s.messages_by_channel.insert(1, [m1])
+
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+
+    // VoiceAudio tab renders cleanly with devices & live meter.
+    let sc_v = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_v.step_with(s.clone(), mut shell, text, draw)
+    assert sc_v.node_count() > 40
+
+    // Appearance tab renders cleanly with gallery & all sliders.
+    s.settings_tab = .Appearance
+    let sc_a = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+    let _ = sc_a.step_with(s.clone(), mut shell, text, draw)
+    assert sc_a.node_count() > 40
+
+    // Real Escape key dispatches .CloseProfile inside overlay modal and turns off mic_test_active.
+    let _ = sc_a.step_with(s.clone(), mut shell, text, draw)
+    assert s.profile_open && s.mic_test_active
+    handle_msg(mut s, .SetBgBlur(12), mut cmds, cmd_tx, ev_ch)
+    assert s.prefs.bg_blur == 12 && s.bg_filter_dirty
+    handle_msg(mut s, .SetPanelOpacity(72), mut cmds, cmd_tx, ev_ch)
+    assert s.prefs.panel_opacity == 72
+    handle_msg(mut s, .ResetAppearance, mut cmds, cmd_tx, ev_ch)
+    assert s.prefs.bg_blur == 0 && s.prefs.panel_opacity == 88 && s.bg_source_dirty
+    handle_msg(mut s, .EscapeKey, mut cmds, cmd_tx, ev_ch)
+    assert !s.profile_open && !s.mic_test_active
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}

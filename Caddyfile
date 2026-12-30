@@ -1,0 +1,19 @@
+# Vein production reverse proxy (HTTPS + WSS via Caddy)
+# Replace chat.example.com with your domain and run:
+#   VEIN_HOST=127.0.0.1 VEIN_PORT=8787 VEIN_INVITE=change-me ./vein-server
+# For LAN-only without TLS:
+#   VEIN_HOST=0.0.0.0 VEIN_PORT=8787 VEIN_INVITE=change-me ./vein-server
+
+chat.example.com {
+    request_body {
+        max_size 12MB
+    }
+
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+
+    reverse_proxy 127.0.0.1:8787
+}
