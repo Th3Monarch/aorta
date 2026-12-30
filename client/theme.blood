@@ -245,71 +245,71 @@ pub fn release_aorta_asset_pack(mut win: ui.Window, pack: Map<str, ui.ImageId>) 
 // Quadratic white alpha for linear-RGB blending (matches Bloodify's hairline formula).
 pub fn white_line(a: f32) -> ui.Color { ui.Color.from_rgb(0xFFFFFF, a * a) }
 
-// Warm Obsidian-Blood tonal ladder (SerumUI CrimsonNocturne + Aorta luxury accents).
-pub fn bg_rail() -> ui.Color { ui.Color.from_rgb(0x070406, 1.0) }
-pub fn bg_sidebar() -> ui.Color { ui.Color.from_rgb(0x0C070A, 1.0) }
-pub fn bg_void() -> ui.Color { ui.Color.from_rgb(0x080507, 1.0) }
-pub fn bg_surface() -> ui.Color { ui.Color.from_rgb(0x150E12, 1.0) }
-pub fn bg_card() -> ui.Color { ui.Color.from_rgb(0x120A0E, 0.86) }
-pub fn bg_card_hover() -> ui.Color { ui.Color.from_rgb(0x1B0F15, 0.92) }
-pub fn bg_elevated() -> ui.Color { ui.Color.from_rgb(0x140C10, 0.97) }
-pub fn bg_composer() -> ui.Color { ui.Color.from_rgb(0x140B0F, 0.95) }
-pub fn bg_hover() -> ui.Color { ui.Color.from_rgb(0x1F151A, 1.0) }
-pub fn bg_active() -> ui.Color { ui.Color.from_rgb(0x2A1820, 1.0) }
-pub fn bg_code() -> ui.Color { ui.Color.from_rgb(0x0F090C, 0.96) }
-pub fn bg_backdrop() -> ui.Color { ui.Color.from_rgb(0x050204, 0.78) }
+// Matte anodized graphite tonal ladder with one restrained ruby accent (unslop pass).
+pub fn bg_rail() -> ui.Color { ui.Color.from_rgb(0x0F0F10, 1.0) }
+pub fn bg_sidebar() -> ui.Color { ui.Color.from_rgb(0x131315, 1.0) }
+pub fn bg_void() -> ui.Color { ui.Color.from_rgb(0x141416, 1.0) }
+pub fn bg_surface() -> ui.Color { ui.Color.from_rgb(0x1B1B1E, 1.0) }
+pub fn bg_card() -> ui.Color { ui.Color.from_rgb(0x19191C, 0.92) }
+pub fn bg_card_hover() -> ui.Color { ui.Color.from_rgb(0x222226, 0.96) }
+pub fn bg_elevated() -> ui.Color { ui.Color.from_rgb(0x18181B, 0.98) }
+pub fn bg_composer() -> ui.Color { ui.Color.from_rgb(0x1B1B1E, 0.96) }
+pub fn bg_hover() -> ui.Color { ui.Color.from_rgb(0x222226, 1.0) }
+pub fn bg_active() -> ui.Color { ui.Color.from_rgb(0x27272B, 1.0) }
+pub fn bg_code() -> ui.Color { ui.Color.from_rgb(0x111113, 0.98) }
+pub fn bg_backdrop() -> ui.Color { ui.Color.from_rgb(0x09090B, 0.72) }
 
-pub fn divider_line() -> ui.Color { white_line(0.18) }
-pub fn panel_seam() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.11) }
-pub fn border_subtle() -> ui.Color { white_line(0.22) }
-pub fn border_elevated() -> ui.Color { white_line(0.32) }
-pub fn border_glass() -> ui.Color { white_line(0.42) }
+pub fn divider_line() -> ui.Color { white_line(0.28) }
+pub fn panel_seam() -> ui.Color { white_line(0.28) }
+pub fn border_subtle() -> ui.Color { white_line(0.28) }
+pub fn border_elevated() -> ui.Color { white_line(0.35) }
+pub fn border_glass() -> ui.Color { white_line(0.35) }
 
-pub fn crimson_canopy_top() -> ui.Color { ui.Color.from_rgb(0x1C070F, 0.50) }
-pub fn crimson_canopy_mid() -> ui.Color { ui.Color.from_rgb(0x0B0408, 0.78) }
-pub fn obsidian_panel_bot() -> ui.Color { ui.Color.from_rgb(0x080406, 0.86) }
+pub fn crimson_canopy_top() -> ui.Color { ui.Color.from_rgb(0x141416, 0.40) }
+pub fn crimson_canopy_mid() -> ui.Color { ui.Color.from_rgb(0x141416, 0.75) }
+pub fn obsidian_panel_bot() -> ui.Color { ui.Color.from_rgb(0x0F0F10, 0.88) }
 
-pub fn accent() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 1.0) }
-pub fn accent_hover() -> ui.Color { ui.Color.from_rgb(0xDE395B, 1.0) }
-pub fn accent_deep() -> ui.Color { ui.Color.from_rgb(0x5E0716, 1.0) }
-pub fn accent_soft() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.18) }
-pub fn accent_border() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.48) }
+pub fn accent() -> ui.Color { ui.Color.from_rgb(0xD13452, 1.0) }
+pub fn accent_hover() -> ui.Color { ui.Color.from_rgb(0xE04361, 1.0) }
+pub fn accent_deep() -> ui.Color { ui.Color.from_rgb(0x9B223A, 1.0) }
+pub fn accent_soft() -> ui.Color { ui.Color.from_rgb(0xD13452, 0.14) }
+pub fn accent_border() -> ui.Color { ui.Color.from_rgb(0xD13452, 0.38) }
 
-pub fn rose_pink() -> ui.Color { ui.Color.from_rgb(0xFF8094, 1.0) }
-pub fn bg_active_channel() -> ui.Color { ui.Color.from_rgb(0x382028, 0.92) }
-pub fn rose_gold() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 1.0) }
-pub fn rose_gold_soft() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.16) }
-pub fn rose_gold_border() -> ui.Color { ui.Color.from_rgb(0xE8B4A0, 0.36) }
-pub fn crimson_bright() -> ui.Color { ui.Color.from_rgb(0xFF2D55, 1.0) }
-pub fn crimson_ember() -> ui.Color { ui.Color.from_rgb(0xFF6B4A, 1.0) }
-pub fn crimson_glow_soft() -> ui.Color { ui.Color.from_rgb(0xC52B4A, 0.24) }
+pub fn rose_pink() -> ui.Color { ui.Color.from_rgb(0xEDEDED, 1.0) }
+pub fn bg_active_channel() -> ui.Color { ui.Color.from_rgb(0x232327, 0.96) }
+pub fn rose_gold() -> ui.Color { ui.Color.from_rgb(0xA1A1A6, 1.0) }
+pub fn rose_gold_soft() -> ui.Color { ui.Color.from_rgb(0xFFFFFF, 0.06) }
+pub fn rose_gold_border() -> ui.Color { ui.Color.from_rgb(0xFFFFFF, 0.10) }
+pub fn crimson_bright() -> ui.Color { ui.Color.from_rgb(0xD13452, 1.0) }
+pub fn crimson_ember() -> ui.Color { ui.Color.from_rgb(0xE07A5F, 1.0) }
+pub fn crimson_glow_soft() -> ui.Color { ui.Color.from_rgb(0x232327, 0.96) }
 
-pub fn status_online() -> ui.Color { ui.Color.from_rgb(0x79D8AB, 1.0) }
-pub fn status_online_soft() -> ui.Color { ui.Color.from_rgb(0x192A25, 0.92) }
-pub fn status_idle() -> ui.Color { ui.Color.from_rgb(0xF5B759, 1.0) }
-pub fn status_dnd() -> ui.Color { ui.Color.from_rgb(0xEF4444, 1.0) }
-pub fn status_offline() -> ui.Color { ui.Color.from_rgb(0x6E6C78, 1.0) }
-pub fn status_warn() -> ui.Color { ui.Color.from_rgb(0xF59E0B, 1.0) }
-pub fn status_warn_soft() -> ui.Color { ui.Color.from_rgb(0xF59E0B, 0.16) }
+pub fn status_online() -> ui.Color { ui.Color.from_rgb(0x4CC38A, 1.0) }
+pub fn status_online_soft() -> ui.Color { ui.Color.from_rgb(0x16241D, 0.92) }
+pub fn status_idle() -> ui.Color { ui.Color.from_rgb(0xEAB308, 1.0) }
+pub fn status_dnd() -> ui.Color { ui.Color.from_rgb(0xE5484D, 1.0) }
+pub fn status_offline() -> ui.Color { ui.Color.from_rgb(0x71717A, 1.0) }
+pub fn status_warn() -> ui.Color { ui.Color.from_rgb(0xEAB308, 1.0) }
+pub fn status_warn_soft() -> ui.Color { ui.Color.from_rgb(0xEAB308, 0.14) }
 
-pub fn ink_primary() -> ui.Color { ui.Color.from_rgb(0xF2EFF2, 1.0) }
-pub fn ink_secondary() -> ui.Color { ui.Color.from_rgb(0xC6C1C8, 1.0) }
-pub fn ink_muted() -> ui.Color { ui.Color.from_rgb(0xA8A6B0, 1.0) }
-pub fn ink_code() -> ui.Color { ui.Color.from_rgb(0xF7A8B8, 1.0) }
-pub fn ink_link() -> ui.Color { ui.Color.from_rgb(0x8BB9FE, 1.0) }
-pub fn danger_soft() -> ui.Color { ui.Color.from_rgb(0xEF4444, 0.16) }
-pub fn danger_ink() -> ui.Color { ui.Color.from_rgb(0xFCA5A5, 1.0) }
+pub fn ink_primary() -> ui.Color { ui.Color.from_rgb(0xEDEDED, 1.0) }
+pub fn ink_secondary() -> ui.Color { ui.Color.from_rgb(0xA1A1A6, 1.0) }
+pub fn ink_muted() -> ui.Color { ui.Color.from_rgb(0x85858B, 1.0) }
+pub fn ink_code() -> ui.Color { ui.Color.from_rgb(0xE4E4E7, 1.0) }
+pub fn ink_link() -> ui.Color { ui.Color.from_rgb(0x7DB1FF, 1.0) }
+pub fn danger_soft() -> ui.Color { ui.Color.from_rgb(0xE5484D, 0.14) }
+pub fn danger_ink() -> ui.Color { ui.Color.from_rgb(0xF28B8F, 1.0) }
 
 pub fn glass_rim_composer() -> ui.GlassRim {
-    ui.GlassRim { width: 0.5, glow_spread: 4.0, glow: 0.04, sheen: 0.34, corner: 0.0, wash: 0.0 }
+    ui.GlassRim { width: 0.5, glow_spread: 0.0, glow: 0.0, sheen: 0.06, corner: 0.0, wash: 0.0 }
 }
 
 pub fn glass_rim_modal() -> ui.GlassRim {
-    ui.GlassRim { width: 0.6, glow_spread: 6.0, glow: 0.06, sheen: 0.28, corner: 0.0, wash: 0.0 }
+    ui.GlassRim { width: 0.5, glow_spread: 0.0, glow: 0.0, sheen: 0.06, corner: 0.0, wash: 0.0 }
 }
 
 pub fn glass_rim_maximal() -> ui.GlassRim {
-    ui.GlassRim { width: 0.75, glow_spread: 7.0, glow: 0.10, sheen: 0.42, corner: 0.12, wash: 0.04 }
+    ui.GlassRim { width: 0.5, glow_spread: 0.0, glow: 0.0, sheen: 0.06, corner: 0.0, wash: 0.0 }
 }
 
 pub fn tr_instant() -> ui.Transition { .Curve(motion.INSTANT.enter) }

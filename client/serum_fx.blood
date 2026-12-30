@@ -23,7 +23,7 @@ priv fn dither_bayer4(x: u64, y: u64) -> u64 {
     }
 }
 
-// Traveling dual-color GPU perimeter beam + rose-gold corner bracket accents.
+// Traveling beams removed during unslop pass — kept as a quiet no-op stub.
 pub fn draw_border_beam(
     mut v: ui.View<Msg>,
     key: str,
@@ -33,143 +33,26 @@ pub fn draw_border_beam(
     accent_b: ui.Color,
     overlay: bool,
 ) {
-    let wrap_st = v.style(ui.Style { overlay, blocks_input: false })
-    v.row(key, ui.Box { w: .Fixed(w), h: .Fixed(h), style: wrap_st }) { mut v =>
-        v.decorative()
-        v.canvas_static("${key}_cv", ui.Size { w, h }) { mut c =>
-            let m: f32 = 1.5
-            let x0: f32 = m
-            let y0: f32 = m
-            let x1: f32 = w - m
-            let y1: f32 = h - m
-            let tl = ui.canvas.Pt.new(x0, y0)
-            let tr = ui.canvas.Pt.new(x1, y0)
-            let br = ui.canvas.Pt.new(x1, y1)
-            let bl = ui.canvas.Pt.new(x0, y1)
-
-            // Subtle base rim around all four edges.
-            let base_st = ui.canvas.StrokeStyle {
-                width: 0.8
-                ink: accent_a.with_alpha(0.26)
-                caps: ui.CAP_ROUND
-            }
-            c.line(tl, tr, base_st)
-            c.line(tr, br, base_st)
-            c.line(br, bl, base_st)
-            c.line(bl, tl, base_st)
-
-            // Primary crimson pulse traveling top & right.
-            let pulse_a = ui.canvas.StrokeStyle {
-                width: 2.2
-                ink: accent_a
-                s0: 0.0
-                s1: 0.38
-                tail_feather_px: 34.0
-                caps: ui.CAP_ROUND
-                drift: ui.canvas.Drift.Slide { period_ns: 3_600_000_000u64 }
-            }
-            c.line(tl, tr, pulse_a)
-            c.line(tr, br, pulse_a)
-
-            // Secondary rose-gold pulse traveling bottom & left.
-            let pulse_b = ui.canvas.StrokeStyle {
-                width: 2.0
-                ink: accent_b
-                s0: 0.0
-                s1: 0.38
-                tail_feather_px: 34.0
-                caps: ui.CAP_ROUND
-                drift: ui.canvas.Drift.Slide { period_ns: 4_800_000_000u64 }
-            }
-            c.line(br, bl, pulse_b)
-            c.line(bl, tl, pulse_b)
-
-            // Corner L-brackets for luxury editorial framing.
-            let tick: f32 = 12.0
-            let cor_st = ui.canvas.StrokeStyle {
-                width: 1.4
-                ink: rose_gold().with_alpha(0.78)
-                caps: ui.CAP_ROUND
-            }
-            c.line(tl, ui.canvas.Pt.new(x0 + tick, y0), cor_st)
-            c.line(tl, ui.canvas.Pt.new(x0, y0 + tick), cor_st)
-            c.line(tr, ui.canvas.Pt.new(x1 - tick, y0), cor_st)
-            c.line(tr, ui.canvas.Pt.new(x1, y0 + tick), cor_st)
-            c.line(br, ui.canvas.Pt.new(x1 - tick, y1), cor_st)
-            c.line(br, ui.canvas.Pt.new(x1, y1 - tick), cor_st)
-            c.line(bl, ui.canvas.Pt.new(x0 + tick, y1), cor_st)
-            c.line(bl, ui.canvas.Pt.new(x0, y1 - tick), cor_st)
-        }
-    }
+    let _ = w
+    let _ = h
+    let _ = accent_a
+    let _ = accent_b
+    let _ = overlay
+    let _ = key.len()
+    let _ = v.width()
 }
 
-// Horizontal hairline with a wide breathing crimson/rose-gold light bar.
+// Quiet 0.5px horizontal hairline divider (no glow or breathing animation).
 pub fn draw_glow_divider(mut v: ui.View<Msg>, key: str) {
-    let base_st = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0xC52B4A, 0.24)) })
-    let pass_st = v.style(ui.Style { blocks_input: false })
-    v.stack(key, ui.Box { w: .Fill, h: .Fixed(2.0), align: .Center }) { mut v =>
-        v.decorative()
-        v.rect("${key}_base", ui.Box { w: .Fill, h: .Fixed(0.5), style: base_st })
-        v.row("${key}_glow", ui.Box { w: .Fill, h: .Fixed(2.0), justify: .Center, align: .Center, style: pass_st }) { mut v =>
-            v.decorative()
-            v.canvas_static("${key}_cv", ui.Size { w: 300.0, h: 2.0 }) { mut c =>
-                let st_a = ui.canvas.StrokeStyle {
-                    width: 1.4
-                    ink: crimson_bright().with_alpha(0.42)
-                    s0: 0.0
-                    s1: 1.0
-                    tail_feather_px: 48.0
-                    caps: ui.CAP_ROUND
-                    drift: ui.canvas.Drift.Breathe { period_ns: 3_200_000_000u64, low: 0.40 }
-                }
-                let st_b = ui.canvas.StrokeStyle {
-                    width: 1.0
-                    ink: rose_gold().with_alpha(0.55)
-                    caps: ui.CAP_ROUND
-                    drift: ui.canvas.Drift.Breathe { period_ns: 3_200_000_000u64, low: 0.35 }
-                }
-                c.line(ui.canvas.Pt.new(4.0, 1.0), ui.canvas.Pt.new(296.0, 1.0), st_a)
-                c.line(ui.canvas.Pt.new(86.0, 1.0), ui.canvas.Pt.new(214.0, 1.0), st_b)
-            }
-        }
-    }
+    let base_st = v.style(ui.Style { bg: .Some(panel_seam()) })
+    v.rect(key, ui.Box { w: .Fill, h: .Fixed(0.5), style: base_st })
 }
 
-// Spinning concentric crimson/rose-gold orbital arcs framing the ruby Aorta droplet mark.
+// Spinning orbital rings removed during unslop pass — kept as a quiet no-op stub.
 pub fn draw_orbital_ring(mut v: ui.View<Msg>, key: str, outer_size: f32) {
-    let wrap_st = v.style(ui.Style { blocks_input: false })
-    v.row(key, ui.Box { w: .Fixed(outer_size), h: .Fixed(outer_size), style: wrap_st }) { mut v =>
-        v.decorative()
-        v.canvas_static("${key}_cv", ui.Size { w: outer_size, h: outer_size }) { mut c =>
-            let ctr = ui.canvas.Pt.new(outer_size * 0.5, outer_size * 0.5)
-            let r_out = outer_size * 0.47
-            let r_mid = outer_size * 0.43
-
-            let ring_bg = ui.canvas.StrokeStyle {
-                width: 0.8
-                ink: accent().with_alpha(0.24)
-                drift: ui.canvas.Drift.Breathe { period_ns: 2_800_000_000u64, low: 0.25 }
-            }
-            c.arc(ctr, r_out, 0.0, 6.2831853, ring_bg)
-
-            let arc_a = ui.canvas.StrokeStyle {
-                width: 1.9
-                ink: crimson_bright().with_alpha(0.92)
-                caps: ui.CAP_ROUND
-                drift: ui.canvas.Drift.Spin { rad_per_s: 0.85 }
-            }
-            c.arc(ctr, r_out, 0.0, 1.55, arc_a)
-            c.arc(ctr, r_out, 3.14, 4.35, arc_a)
-
-            let arc_b = ui.canvas.StrokeStyle {
-                width: 1.3
-                ink: rose_gold().with_alpha(0.82)
-                caps: ui.CAP_ROUND
-                drift: ui.canvas.Drift.Spin { rad_per_s: -0.55 }
-            }
-            c.arc(ctr, r_mid, 1.2, 2.35, arc_b)
-        }
-    }
+    let _ = outer_size
+    let _ = key.len()
+    let _ = v.width()
 }
 
 // Live arterial heartbeat / ECG polyline with traveling pulse glow.
@@ -481,26 +364,26 @@ pub fn draw_equaliser(mut v: ui.View<Msg>, key: str, tick: u64, live: bool) {
     }
 }
 
-// SerumUI monospace keycap chip.
+// Studio monospace keycap chip (signature detail).
 pub fn draw_kbd(mut v: ui.View<Msg>, key: str, label: str, fonts: bool) {
     let box_st = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x0D070A, 0.96))
+        bg: .Some(ui.Color.from_rgb(0x161618, 1.0))
         border_w: 0.6
-        border: .Some(rose_gold_border())
-        radius: 5.0
+        border: .Some(white_line(0.32))
+        radius: 4.0
         pad: ui.Insets.xy(6.0, 2.0)
     })
     let txt_st = v.style(ui.Style {
-        color: .Some(rose_gold())
-        font: mono_font(fonts, 10.0, true)
+        color: .Some(ink_secondary())
+        font: mono_font(fonts, 10.0, false)
         text_trim: .Cap
     })
-    v.row(key, ui.Box { w: .Hug, h: .Fixed(19.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(20.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
         v.text("${key}_t", label, txt_st)
     }
 }
 
-// SerumUI capsule badge with mono uppercase telemetry feel.
+// Quiet flat metadata tag.
 pub fn draw_serum_badge(
     mut v: ui.View<Msg>,
     key: str,
@@ -512,14 +395,14 @@ pub fn draw_serum_badge(
 ) {
     let box_st = v.style(ui.Style {
         bg: .Some(bg)
-        corners: .Capsule
-        border_w: 0.6
+        radius: 5.0
+        border_w: 0.5
         border: .Some(border)
-        pad: ui.Insets.xy(8.0, 3.0)
+        pad: ui.Insets.xy(6.0, 2.0)
     })
     let txt_st = v.style(ui.Style {
         color: .Some(fg)
-        font: mono_font(fonts, 9.5, true)
+        font: mono_font(fonts, 10.0, false)
         text_trim: .Cap
     })
     v.row(key, ui.Box { w: .Hug, h: .Fixed(18.0), align: .Center, justify: .Center, style: box_st }) { mut v =>
@@ -527,35 +410,23 @@ pub fn draw_serum_badge(
     }
 }
 
-// SerumUI chrome code block with crimson left rail, jewel dots, lang pill, and line numbers.
+// Clean graphite code block with header language label, copy button, and line numbers.
 pub fn draw_serum_code_block(mut v: ui.View<Msg>, key: str, lang: str, code: str, fonts: bool) {
     let shell_st = v.style(ui.Style {
         bg: .Some(bg_code())
-        radius: 10.0
-        corners: .Squircle
+        radius: 8.0
         clip_children: true
         border_w: 0.6
-        border: .Some(white_line(0.20))
+        border: .Some(border_subtle())
     })
-    let rail_st = v.style(ui.Style { bg: .Some(crimson_bright()) })
     let hdr_st = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x180F14, 0.98))
+        bg: .Some(ui.Color.from_rgb(0x18181B, 1.0))
         pad: ui.Insets.xy(12.0, 0.0)
     })
-    let sep_st = v.style(ui.Style { bg: .Some(white_line(0.16)) })
-    let d1 = v.style(ui.Style { bg: .Some(crimson_bright()), corners: .Circle })
-    let d2 = v.style(ui.Style { bg: .Some(rose_gold()), corners: .Circle })
-    let d3 = v.style(ui.Style { bg: .Some(crimson_ember()), corners: .Circle })
-    let lang_pill = v.style(ui.Style {
-        bg: .Some(accent_soft())
-        corners: .Capsule
-        border_w: 0.5
-        border: .Some(accent_border())
-        pad: ui.Insets.xy(8.0, 2.0)
-    })
+    let sep_st = v.style(ui.Style { bg: .Some(panel_seam()) })
     let lang_t = v.style(ui.Style {
-        color: .Some(rose_gold())
-        font: mono_font(fonts, 9.5, true)
+        color: .Some(ink_muted())
+        font: mono_font(fonts, 11.0, false)
         text_trim: .Cap
     })
     let num_t = v.style(ui.Style {
@@ -567,42 +438,32 @@ pub fn draw_serum_code_block(mut v: ui.View<Msg>, key: str, lang: str, code: str
         font: mono_font(fonts, 12.0, false)
     })
 
-    let shown_lang = if lang.is_empty() { "TEXT" } else { lang.upper() }
+    let shown_lang = if lang.is_empty() { "text" } else { lang.lower() }
     let lines = code.split("\n")
     let max_lines: u64 = if lines.len() > 24 { 24 } else { lines.len() }
 
-    v.row(key, ui.Box { w: .Fill, h: .Hug, style: shell_st }) { mut v =>
-        v.rect("${key}_rail", ui.Box { w: .Fixed(2.5), h: .Fill, style: rail_st })
-        v.col("${key}_body", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-            v.row("${key}_hdr", ui.Box { w: .Fill, h: .Fixed(30.0), gap: 6.0, align: .Center, style: hdr_st }) { mut v =>
-                v.rect("${key}_d1", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d1 })
-                v.rect("${key}_d2", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d2 })
-                v.rect("${key}_d3", ui.Box { w: .Fixed(7.0), h: .Fixed(7.0), style: d3 })
-                v.spacer("${key}_gap", .Fixed(4.0), .Fixed(1.0))
-                v.row("${key}_lp", ui.Box { w: .Hug, h: .Fixed(18.0), align: .Center, justify: .Center, style: lang_pill }) { mut v =>
-                    v.text("${key}_lt", shown_lang, lang_t)
-                }
-                v.space()
-                let copy_st = v.style(ui.Style {
-                    bg: .Some(white_line(0.10))
-                    hover_bg: .Some(bg_active())
-                    radius: 5.0
-                    border_w: 0.5
-                    border: .Some(rose_gold_border())
-                })
-                v.row("${key}_cp", ui.Box { w: .Fixed(24.0), h: .Fixed(20.0), align: .Center, justify: .Center, style: copy_st }) { mut v =>
-                    v.on_click(.CopyText { text: code.clone(), label: "code block" })
-                    draw_icon_copy(mut v, "${key}_cpi", 12.0, rose_gold())
-                }
+    v.col(key, ui.Box { w: .Fill, h: .Hug, style: shell_st }) { mut v =>
+        v.row("${key}_hdr", ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center, style: hdr_st }) { mut v =>
+            v.text("${key}_lt", shown_lang, lang_t)
+            v.space()
+            let copy_st = v.style(ui.Style {
+                bg: .Some(ui.Color.clear())
+                hover_bg: .Some(bg_active())
+                radius: 6.0
+                transition: tr_swift()
+            })
+            v.row("${key}_cp", ui.Box { w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: copy_st }) { mut v =>
+                v.on_click(.CopyText { text: code.clone(), label: "code block" })
+                draw_icon_copy(mut v, "${key}_cpi", 13.0, ink_secondary())
             }
-            v.rect("${key}_sep", ui.Box { w: .Fill, h: .Fixed(0.5), style: sep_st })
-            v.col("${key}_lines", ui.Box { w: .Fill, h: .Hug, gap: 2.0, pad: ui.Insets.xy(12.0, 10.0) }) { mut v =>
-                for i in 0..max_lines {
-                    v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
-                        let ln = if i + 1 < 10 { "0${i + 1}" } else { "${i + 1}" }
-                        v.text("${key}_ln", ln, num_t)
-                        v.text("${key}_lc", lines[i], code_t)
-                    }
+        }
+        v.rect("${key}_sep", ui.Box { w: .Fill, h: .Fixed(0.5), style: sep_st })
+        v.col("${key}_lines", ui.Box { w: .Fill, h: .Hug, gap: 2.0, pad: ui.Insets.xy(12.0, 10.0) }) { mut v =>
+            for i in 0..max_lines {
+                v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Start }) { mut v =>
+                    let ln = if i + 1 < 10 { "0${i + 1}" } else { "${i + 1}" }
+                    v.text("${key}_ln", ln, num_t)
+                    v.text("${key}_lc", lines[i], code_t)
                 }
             }
         }
