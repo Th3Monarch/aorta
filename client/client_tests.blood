@@ -970,3 +970,59 @@ test "voice audio and appearance tabs render and escape closes active overlays" 
     cmd_ch.close_drain { move _ => () }
     ev_ch.close_drain { move _ => () }
 }
+
+test "i18n supports es en pt fr de with prefs roundtrip and headless renders" {
+    assert normalize_lang("ES") == "es"
+    assert normalize_lang(" en ") == "en"
+    assert normalize_lang("pt") == "pt"
+    assert normalize_lang("FR") == "fr"
+    assert normalize_lang("de") == "de"
+    assert normalize_lang("xx") == "es"
+
+    let ts: i64 = 1798578960000
+    assert format_date_i18n(ts, "es") == "29 de diciembre de 2026"
+    assert format_date_i18n(ts, "en") == "December 29, 2026"
+    assert format_date_i18n(ts, "pt") == "29 de dezembro de 2026"
+    assert format_date_i18n(ts, "fr") == "29 décembre 2026"
+    assert format_date_i18n(ts, "de") == "29. Dezember 2026"
+
+    let es_set = t("es", "set.tab_appearance")
+    let en_set = t("en", "set.tab_appearance")
+    let pt_set = t("pt", "set.tab_appearance")
+    let fr_set = t("fr", "set.tab_appearance")
+    let de_set = t("de", "set.tab_appearance")
+    assert es_set != en_set && en_set != pt_set && pt_set != fr_set && fr_set != de_set
+
+    let cmd_ch = std.sync.Channel.new<NetCmd>(16)
+    let ev_ch = std.sync.Channel.new<NetEvent>(16)
+    let cmd_tx = cmd_ch.sink()
+    let cmds = ui.Cmds.new<Msg>()
+    let s = AppState {
+        screen: .Workspace,
+        me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
+        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
+        members: [shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" }],
+        active_guild_id: 1,
+        active_channel_id: 1,
+        profile_open: true,
+        settings_tab: .Appearance,
+    }
+    let shell = ui.FakeShell {}
+    let text = ui.OutlineText {}
+    for i in 0..LANG_CODES.len() {
+        let code = LANG_CODES[i]
+        handle_msg(mut s, .SetLanguage(code.clone()), mut cmds, cmd_tx, ev_ch)
+        assert s.prefs.lang == code
+        let sc = ui.Scene.open<Msg>(4096, 1280.0, 820.0)
+        let _ = sc.step_with(s.clone(), mut shell, text, draw)
+        assert sc.node_count() > 40
+    }
+    let enc = std.json.encode<UserPrefs>(s.prefs.clone())
+    let dec = try { std.json.decode<UserPrefs>(enc)? } catch { _ => UserPrefs {} }
+    assert dec.lang == "de"
+
+    cmd_tx.release()
+    cmd_ch.close_drain { move _ => () }
+    ev_ch.close_drain { move _ => () }
+}

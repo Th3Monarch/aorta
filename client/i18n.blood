@@ -1,0 +1,236 @@
+namespace client
+
+pub const LANG_CODES: [str; 5] = ["es", "en", "pt", "fr", "de"]
+pub const LANG_NAMES: [str; 5] = ["Español", "English", "Português", "Français", "Deutsch"]
+pub const LANG_BADGES: [str; 5] = ["ES", "EN", "PT", "FR", "DE"]
+
+pub fn normalize_lang(raw: str) -> str {
+    let s = raw.trim().lower()
+    if s == "en" { return "en" }
+    if s == "pt" { return "pt" }
+    if s == "fr" { return "fr" }
+    if s == "de" { return "de" }
+    "es"
+}
+
+priv fn pick5(lang: str, es: str, en: str, pt: str, fr: str, de: str) -> str {
+    let l = normalize_lang(lang)
+    if l == "en" { return en.clone() }
+    if l == "pt" { return pt.clone() }
+    if l == "fr" { return fr.clone() }
+    if l == "de" { return de.clone() }
+    es.clone()
+}
+
+pub fn t(lang: str, key: str) -> str {
+    // Onboarding & auth
+    if key == "app.subtitle" { return pick5(lang, "Comunicación nativa por GPU — forjada en Blood", "Native GPU communication — forged in Blood", "Comunicação nativa por GPU — forjada em Blood", "Communication GPU native — forgée en Blood", "Native GPU-Kommunikation — geschmiedet in Blood") }
+    if key == "auth.login" { return pick5(lang, "INICIAR SESIÓN", "SIGN IN", "ENTRAR", "CONNEXION", "ANMELDEN") }
+    if key == "auth.register" { return pick5(lang, "REGISTRARSE", "REGISTER", "REGISTRAR", "S'INSCRIRE", "REGISTRIEREN") }
+    if key == "auth.server_url" { return pick5(lang, "SERVIDOR O ENLACE DE INVITACIÓN", "SERVER OR INVITE LINK", "SERVIDOR OU LINK DE CONVITE", "SERVEUR OU LIEN D'INVITATION", "SERVER ODER EINLADUNGSLINK") }
+    if key == "auth.username" { return pick5(lang, "USUARIO", "USERNAME", "USUÁRIO", "UTILISATEUR", "BENUTZERNAME") }
+    if key == "auth.password" { return pick5(lang, "CONTRASEÑA", "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT") }
+    if key == "auth.invite" { return pick5(lang, "CÓDIGO DE INVITACIÓN", "INVITE CODE", "CÓDIGO DE CONVITE", "CODE D'INVITATION", "EINLADUNGSCODE") }
+    if key == "auth.enter" { return pick5(lang, "Entrar", "Sign in", "Entrar", "Entrer", "Anmelden") }
+    if key == "auth.create_account" { return pick5(lang, "Crear cuenta", "Create account", "Criar conta", "Créer un compte", "Konto erstellen") }
+    if key == "auth.username_ph" { return pick5(lang, "Elige tu nombre", "Choose your handle", "Escolha seu nome", "Choisissez votre pseudo", "Wähle deinen Namen") }
+    if key == "auth.password_ph" { return pick5(lang, "Mínimo 8 caracteres", "Minimum 8 characters", "Mínimo 8 caracteres", "8 caractères minimum", "Mindestens 8 Zeichen") }
+    if key == "auth.invite_ph" { return pick5(lang, "Código de invitación", "Invite code", "Código de convite", "Code d'invitation", "Einladungscode") }
+
+    // Presence
+    if key == "presence.online" { return pick5(lang, "En línea", "Online", "Online", "En ligne", "Online") }
+    if key == "presence.idle" { return pick5(lang, "Ausente", "Idle", "Ausente", "Inactif", "Abwesend") }
+    if key == "presence.dnd" { return pick5(lang, "No molestar", "Do Not Disturb", "Não perturbe", "Ne pas déranger", "Bitte nicht stören") }
+    if key == "presence.invisible" { return pick5(lang, "Invisible", "Invisible", "Invisível", "Invisible", "Unsichtbar") }
+    if key == "presence.offline" { return pick5(lang, "Desconectado", "Offline", "Offline", "Hors ligne", "Offline") }
+
+    // Sidebar & Voice
+    if key == "sb.messages" { return pick5(lang, "MENSAJES", "MESSAGES", "MENSAGENS", "MESSAGES", "NACHRICHTEN") }
+    if key == "sb.dm_subtitle" { return pick5(lang, "Conversaciones directas", "Direct conversations", "Conversas diretas", "Messages directs", "Direktnachrichten") }
+    if key == "sb.conversations" { return pick5(lang, "CONVERSACIONES", "CONVERSATIONS", "CONVERSAS", "CONVERSATIONS", "UNTERHALTUNGEN") }
+    if key == "sb.no_dms" { return pick5(lang, "Sin conversaciones aún", "No conversations yet", "Nenhuma conversa ainda", "Aucune conversation", "Noch keine Chats") }
+    if key == "sb.new_dm" { return pick5(lang, "NUEVO MENSAJE DIRECTO", "NEW DIRECT MESSAGE", "NOVA MENSAGEM DIRETA", "NOUVEAU MESSAGE DIRECT", "NEUE DIREKTNACHRICHT") }
+    if key == "sb.no_peers" { return pick5(lang, "No hay otros usuarios registrados", "No other users registered", "Nenhum outro usuário registrado", "Aucun autre utilisateur", "Keine weiteren Benutzer") }
+    if key == "sb.text_channels" { return pick5(lang, "CANALES DE TEXTO", "TEXT CHANNELS", "CANAIS DE TEXTO", "SALONS TEXTUELS", "TEXTKANÄLE") }
+    if key == "sb.voice_channels" { return pick5(lang, "CANALES DE VOZ", "VOICE CHANNELS", "CANAIS DE VOZ", "SALONS VOCAUX", "SPRACHKANÄLE") }
+    if key == "sb.voice_connected" { return pick5(lang, "VOZ CONECTADA · HEARTBEAT", "VOICE CONNECTED · HEARTBEAT", "VOZ CONECTADA · HEARTBEAT", "VOCAL CONNECTÉ · HEARTBEAT", "SPRACHE VERBUNDEN · HEARTBEAT") }
+    if key == "sb.community_default" { return pick5(lang, "Comunidad Vein", "Vein Community", "Comunidade Vein", "Communauté Vein", "Vein-Community") }
+    if key == "sb.edit_profiles" { return pick5(lang, "Editar perfiles", "Edit profiles", "Editar perfis", "Modifier les profils", "Profile bearbeiten") }
+
+    // Chat & Members
+    if key == "chat.write_in" { return pick5(lang, "Escribir en", "Message", "Escrever em", "Envoyer un message dans", "Nachricht an") }
+    if key == "chat.load_older" { return pick5(lang, "Cargar mensajes anteriores", "Load older messages", "Carregar mensagens antigas", "Charger les anciens messages", "Ältere Nachrichten laden") }
+    if key == "chat.pinned" { return pick5(lang, "FIJADO", "PINNED", "FIXADO", "ÉPINGLÉ", "ANGEHEFTET") }
+    if key == "chat.edited" { return pick5(lang, "(editado)", "(edited)", "(editado)", "(modifié)", "(bearbeitet)") }
+    if key == "chat.today" { return pick5(lang, "Hoy", "Today", "Hoje", "Aujourd'hui", "Heute") }
+    if key == "members.title" { return pick5(lang, "MIEMBROS", "MEMBERS", "MEMBROS", "MEMBRES", "MITGLIEDER") }
+    if key == "members.online" { return pick5(lang, "EN LÍNEA", "ONLINE", "ONLINE", "EN LIGNE", "ONLINE") }
+    if key == "members.offline" { return pick5(lang, "SIN CONEXIÓN", "OFFLINE", "OFFLINE", "HORS LIGNE", "OFFLINE") }
+    if key == "members.in_voice" { return pick5(lang, "En voz", "In voice", "Em voz", "En vocal", "Im Sprachkanal") }
+    if key == "members.send_dm" { return pick5(lang, "Enviar mensaje", "Send message", "Enviar mensagem", "Envoyer un message", "Nachricht senden") }
+    if key == "members.edit_profile" { return pick5(lang, "Editar perfil", "Edit profile", "Editar perfil", "Modifier le profil", "Profil bearbeiten") }
+
+    // Message Menu & Modals
+    if key == "menu.add_reaction" { return pick5(lang, "Agregar reacción", "Add reaction", "Adicionar reação", "Ajouter une réaction", "Reaktion hinzufügen") }
+    if key == "menu.edit" { return pick5(lang, "Editar mensaje", "Edit message", "Editar mensagem", "Modifier le message", "Nachricht bearbeiten") }
+    if key == "menu.reply" { return pick5(lang, "Responder", "Reply", "Responder", "Répondre", "Antworten") }
+    if key == "menu.forward" { return pick5(lang, "Reenviar", "Forward", "Encaminhar", "Transférer", "Weiterleiten") }
+    if key == "menu.copy_text" { return pick5(lang, "Copiar texto", "Copy text", "Copiar texto", "Copier le texte", "Text kopieren") }
+    if key == "menu.pin" { return pick5(lang, "Fijar mensaje", "Pin message", "Fixar mensagem", "Épingler le message", "Nachricht anheften") }
+    if key == "menu.unpin" { return pick5(lang, "Desfijar mensaje", "Unpin message", "Desafixar mensagem", "Désépingler le message", "Nachricht lösen") }
+    if key == "menu.copy_link" { return pick5(lang, "Copiar enlace del mensaje", "Copy message link", "Copiar link da mensagem", "Copier le lien du message", "Nachrichtenlink kopieren") }
+    if key == "menu.delete" { return pick5(lang, "Eliminar mensaje", "Delete message", "Excluir mensagem", "Supprimer le message", "Nachricht löschen") }
+    if key == "menu.copy_id" { return pick5(lang, "Copiar ID del mensaje", "Copy message ID", "Copiar ID da mensagem", "Copier l'ID du message", "Nachrichten-ID kopieren") }
+    if key == "modal.delete_title" { return pick5(lang, "ELIMINAR MENSAJE", "DELETE MESSAGE", "EXCLUIR MENSAGEM", "SUPPRIMER LE MESSAGE", "NACHRICHT LÖSCHEN") }
+    if key == "modal.delete_desc" { return pick5(lang, "¿Seguro que quieres eliminar este mensaje? Esta acción no se puede deshacer.", "Are you sure you want to delete this message? This cannot be undone.", "Tem certeza de que deseja excluir esta mensagem? Esta ação não pode ser desfeita.", "Voulez-vous vraiment supprimer ce message ? Cette action est irréversible.", "Möchtest du diese Nachricht wirklich löschen? Dies kann nicht rückgängig gemacht werden.") }
+    if key == "modal.cancel" { return pick5(lang, "CANCELAR", "CANCEL", "CANCELAR", "ANNULER", "ABBRECHEN") }
+    if key == "modal.delete" { return pick5(lang, "ELIMINAR", "DELETE", "EXCLUIR", "SUPPRIMER", "LÖSCHEN") }
+    if key == "modal.forward_title" { return pick5(lang, "REENVIAR MENSAJE", "FORWARD MESSAGE", "ENCAMINHAR MENSAGEM", "TRANSFÉRER LE MESSAGE", "NACHRICHT WEITERLEITEN") }
+    if key == "modal.close" { return pick5(lang, "CERRAR", "CLOSE", "FECHAR", "FERMER", "SCHLIESSEN") }
+    if key == "modal.emoji_pick" { return pick5(lang, "ELEGIR EMOJI", "PICK EMOJI", "ESCOLHER EMOJI", "CHOISIR UN EMOJI", "EMOJI WÄHLEN") }
+    if key == "modal.emoji_react" { return pick5(lang, "AGREGAR REACCIÓN", "ADD REACTION", "ADICIONAR REAÇÃO", "AJOUTER UNE RÉACTION", "REAKTION HINZUFÜGEN") }
+    if key == "modal.emoji_search" { return pick5(lang, "Buscar emoji... (fuego, sangre, juego)", "Search emoji... (fire, blood, game)", "Buscar emoji... (fogo, sangue, jogo)", "Rechercher un emoji... (feu, sang, jeu)", "Emoji suchen... (Feuer, Blut, Spiel)") }
+    if key == "modal.quick_title" { return pick5(lang, "IR AL CANAL", "JUMP TO CHANNEL", "IR PARA O CANAL", "ALLER AU SALON", "ZU KANAL SPRINGEN") }
+    if key == "modal.quick_ph" { return pick5(lang, "Buscar servidores, canales y MDs...", "Search servers, channels & DMs...", "Buscar servidores, canais e MDs...", "Rechercher serveurs, salons et MPs...", "Server, Kanäle & DMs suchen...") }
+    if key == "modal.quick_empty" { return pick5(lang, "Sin canales coincidentes", "No matching channels", "Nenhum canal encontrado", "Aucun salon correspondant", "Keine passenden Kanäle") }
+    if key == "modal.search_title" { return pick5(lang, "BUSCAR MENSAJES", "SEARCH MESSAGES", "BUSCAR MENSAGENS", "RECHERCHER DES MESSAGES", "NACHRICHTEN SUCHEN") }
+    if key == "modal.search_ph" { return pick5(lang, "Escribe texto para buscar...", "Type text to search...", "Digite o texto para buscar...", "Tapez un texte à rechercher...", "Suchtext eingeben...") }
+    if key == "modal.search_btn" { return pick5(lang, "BUSCAR", "SEARCH", "BUSCAR", "CHERCHER", "SUCHEN") }
+    if key == "modal.search_empty" { return pick5(lang, "Pulsa Enter o BUSCAR para encontrar mensajes.", "Press Enter or SEARCH to find messages.", "Pressione Enter ou BUSCAR para encontrar mensagens.", "Appuyez sur Entrée ou CHERCHER.", "Drücke Enter oder SUCHEN.") }
+    if key == "modal.search_all" { return pick5(lang, "TODO", "ALL", "TUDO", "TOUT", "ALLE") }
+    if key == "modal.search_here" { return pick5(lang, "AQUÍ", "HERE", "AQUI", "ICI", "HIER") }
+    if key == "modal.pins_title" { return pick5(lang, "MENSAJES FIJADOS", "PINNED MESSAGES", "MENSAGENS FIXADAS", "MESSAGES ÉPINGLÉS", "ANGEHEFTETE NACHRICHTEN") }
+    if key == "modal.pins_empty" { return pick5(lang, "Aún no hay mensajes fijados en este canal.", "No pinned messages in this channel yet.", "Ainda não há mensagens fixadas neste canal.", "Aucun message épinglé dans ce salon.", "Noch keine angehefteten Nachrichten.") }
+    if key == "modal.create_guild_title" { return pick5(lang, "CREAR O UNIRSE", "CREATE OR JOIN", "CRIAR OU ENTRAR", "CRÉER OU REJOINDRE", "ERSTELLEN / BEITRETEN") }
+    if key == "modal.create_guild_btn" { return pick5(lang, "CREAR SERVIDOR", "CREATE SERVER", "CRIAR SERVIDOR", "CRÉER UN SERVEUR", "SERVER ERSTELLEN") }
+    if key == "modal.join_btn" { return pick5(lang, "UNIRSE", "JOIN", "ENTRAR", "REJOINDRE", "BEITRETEN") }
+    if key == "modal.create_channel_title" { return pick5(lang, "CREAR CANAL", "CREATE CHANNEL", "CRIAR CANAL", "CRÉER UN SALON", "KANAL ERSTELLEN") }
+    if key == "modal.create_btn" { return pick5(lang, "CREAR", "CREATE", "CRIAR", "CRÉER", "ERSTELLEN") }
+    if key == "modal.manage_channel_title" { return pick5(lang, "ADMINISTRAR CANAL", "MANAGE CHANNEL", "GERENCIAR CANAL", "GÉRER LE SALON", "KANAL VERWALTEN") }
+    if key == "modal.save" { return pick5(lang, "GUARDAR", "SAVE", "SALVAR", "ENREGISTRER", "SPEICHERN") }
+
+    // User Popover & Profile Card
+    if key == "pop.add_status" { return pick5(lang, "+ Añadir estado", "+ Add status", "+ Adicionar status", "+ Ajouter un statut", "+ Status hinzufügen") }
+    if key == "pop.account_settings" { return pick5(lang, "Ajustes de cuenta", "Account settings", "Configurações da conta", "Paramètres du compte", "Kontoeinstellungen") }
+    if key == "pop.copy_id" { return pick5(lang, "Copiar ID del usuario", "Copy user ID", "Copiar ID do usuário", "Copier l'ID utilisateur", "Benutzer-ID kopieren") }
+    if key == "pop.sign_out" { return pick5(lang, "Cerrar sesión", "Sign out", "Sair", "Déconnexion", "Abmelden") }
+    if key == "pop.active" { return pick5(lang, "ACTIVO", "ACTIVE", "ATIVO", "ACTIF", "AKTIV") }
+    if key == "pop.about_me" { return pick5(lang, "ACERCA DE MÍ", "ABOUT ME", "SOBRE MIM", "À PROPOS DE MOI", "ÜBER MICH") }
+    if key == "pop.no_bio" { return pick5(lang, "Sin biografía todavía.", "No bio yet.", "Sem biografia ainda.", "Aucune biographie.", "Noch keine Biografie.") }
+    if key == "pop.no_status" { return pick5(lang, "Sin estado personalizado", "No custom status", "Sem status personalizado", "Aucun statut personnalisé", "Kein benutzerdefinierter Status") }
+
+    // User Settings
+    if key == "set.header" { return pick5(lang, "AJUSTES DE USUARIO", "USER SETTINGS", "CONFIGURAÇÕES", "PARAMÈTRES UTILISATEUR", "BENUTZEREINSTELLUNGEN") }
+    if key == "set.tab_account" { return pick5(lang, "Cuenta", "Account", "Conta", "Compte", "Konto") }
+    if key == "set.tab_profile" { return pick5(lang, "Perfiles", "Profiles", "Perfis", "Profils", "Profile") }
+    if key == "set.tab_voice" { return pick5(lang, "Voz y audio", "Voice & Audio", "Voz e áudio", "Voix et audio", "Sprache & Audio") }
+    if key == "set.tab_appearance" { return pick5(lang, "Apariencia", "Appearance", "Aparência", "Apparence", "Darstellung") }
+    if key == "set.tab_security" { return pick5(lang, "Seguridad", "Security", "Segurança", "Sécurité", "Sicherheit") }
+    if key == "set.sign_out" { return pick5(lang, "CERRAR SESIÓN", "SIGN OUT", "SAIR", "DÉCONNEXION", "ABMELDEN") }
+    if key == "set.account_info" { return pick5(lang, "Información de cuenta", "Account information", "Informações da conta", "Informations du compte", "Kontoinformationen") }
+    if key == "set.username" { return pick5(lang, "NOMBRE DE USUARIO", "USERNAME", "NOME DE USUÁRIO", "NOM D'UTILISATEUR", "BENUTZERNAME") }
+    if key == "set.display_name" { return pick5(lang, "NOMBRE VISIBLE", "DISPLAY NAME", "NOME DE EXIBIÇÃO", "NOM D'AFFICHAGE", "ANZEIGENAME") }
+    if key == "set.user_id" { return pick5(lang, "ID DE USUARIO", "USER ID", "ID DO USUÁRIO", "ID UTILISATEUR", "BENUTZER-ID") }
+    if key == "set.password_sec" { return pick5(lang, "Contraseña y seguridad", "Password & security", "Senha e segurança", "Mot de passe et sécurité", "Passwort & Sicherheit") }
+    if key == "set.password" { return pick5(lang, "CONTRASEÑA", "PASSWORD", "SENHA", "MOT DE PASSE", "PASSWORT") }
+    if key == "set.devices" { return pick5(lang, "DISPOSITIVOS CON SESIÓN INICIADA", "SIGNED-IN DEVICES", "DISPOSITIVOS CONECTADOS", "APPAREILS CONNECTÉS", "ANGEMELDETE GERÄTE") }
+    if key == "set.close_others" { return pick5(lang, "Cerrar otras", "Sign out others", "Sair de outros", "Déconnecter les autres", "Andere abmelden") }
+    if key == "set.edit" { return pick5(lang, "Editar", "Edit", "Editar", "Modifier", "Bearbeiten") }
+    if key == "set.copy_id" { return pick5(lang, "Copiar ID", "Copy ID", "Copiar ID", "Copier l'ID", "ID kopieren") }
+    if key == "set.profile_scroll_hint" { return pick5(lang, "Desplaza con la rueda para ver todas las opciones de perfil.", "Scroll with the mouse wheel to see all profile options.", "Role com o mouse para ver todas as opções de perfil.", "Faites défiler pour voir toutes les options de profil.", "Scrolle für alle Profiloptionen.") }
+    if key == "set.pronouns" { return pick5(lang, "PRONOMBRES", "PRONOUNS", "PRONOMES", "PRONOMS", "PRONOMEN") }
+    if key == "set.custom_status" { return pick5(lang, "ESTADO PERSONALIZADO", "CUSTOM STATUS", "STATUS PERSONALIZADO", "STATUT PERSONNALISÉ", "BENUTZERDEFINIERTER STATUS") }
+    if key == "set.bio" { return pick5(lang, "ACERCA DE MÍ (BIO)", "ABOUT ME (BIO)", "SOBRE MIM (BIO)", "À PROPOS DE MOI (BIO)", "ÜBER MICH (BIO)") }
+    if key == "set.avatar" { return pick5(lang, "AVATAR", "AVATAR", "AVATAR", "AVATAR", "AVATAR") }
+    if key == "set.banner" { return pick5(lang, "BANNER", "BANNER", "BANNER", "BANNIÈRE", "BANNER") }
+    if key == "set.upload" { return pick5(lang, "SUBIR", "UPLOAD", "ENVIAR", "IMPORTER", "HOCHLADEN") }
+    if key == "set.avatar_frame" { return pick5(lang, "DECORACIÓN DE AVATAR", "AVATAR DECORATION", "DECORAÇÃO DE AVATAR", "DÉCORATION D'AVATAR", "AVATAR-RAHMEN") }
+    if key == "set.organic_banners" { return pick5(lang, "BANNERS ORGÁNICOS", "ORGANIC BANNERS", "BANNERS ORGÂNICOS", "BANNIÈRES ORGANIQUES", "ORGANISCHE BANNER") }
+    if key == "set.banner_color" { return pick5(lang, "COLOR DE BANNER (#RRGGBB)", "BANNER COLOR (#RRGGBB)", "COR DO BANNER (#RRGGBB)", "COULEUR BANNIÈRE (#RRGGBB)", "BANNERFARBE (#RRGGBB)") }
+    if key == "set.accent_color" { return pick5(lang, "COLOR DE ACENTO (#RRGGBB)", "ACCENT COLOR (#RRGGBB)", "COR DE DESTAQUE (#RRGGBB)", "COULEUR D'ACCENT (#RRGGBB)", "AKZENTFARBE (#RRGGBB)") }
+    if key == "set.badges" { return pick5(lang, "INSIGNIAS DE PERFIL (MÁX. 4)", "PROFILE BADGES (MAX 4)", "INSÍGNIAS DE PERFIL (MÁX. 4)", "BADGES DE PROFIL (MAX 4)", "PROFILABZEICHEN (MAX. 4)") }
+    if key == "set.live_preview" { return pick5(lang, "VISTA PREVIA EN VIVO", "LIVE PREVIEW", "PRÉ-VISUALIZAÇÃO", "APERÇU EN DIRECT", "LIVE-VORSCHAU") }
+    if key == "set.unsaved" { return pick5(lang, "Cambios sin guardar — pulsa GUARDAR", "Unsaved changes — press SAVE", "Alterações não salvas — clique em SALVAR", "Modifications non enregistrées", "Ungespeicherte Änderungen") }
+    if key == "set.save_profile" { return pick5(lang, "GUARDAR PERFIL", "SAVE PROFILE", "SALVAR PERFIL", "ENREGISTRER", "PROFIL SPEICHERN") }
+    if key == "set.change_password" { return pick5(lang, "Cambiar contraseña", "Change password", "Alterar senha", "Changer le mot de passe", "Passwort ändern") }
+    if key == "set.update_password" { return pick5(lang, "ACTUALIZAR CONTRASEÑA", "UPDATE PASSWORD", "ATUALIZAR SENHA", "METTRE À JOUR", "PASSWORT AKTUALISIEREN") }
+
+    // Voice & Audio
+    if key == "va.devices_title" { return pick5(lang, "Dispositivos de entrada y salida", "Input & output devices", "Dispositivos de entrada e saída", "Périphériques d'entrée et sortie", "Ein- & Ausgabegeräte") }
+    if key == "va.refresh" { return pick5(lang, "ACTUALIZAR", "REFRESH", "ATUALIZAR", "ACTUALISER", "AKTUALISIEREN") }
+    if key == "va.mic_label" { return pick5(lang, "MICRÓFONO (ENTRADA)", "MICROPHONE (INPUT)", "MICROFONE (ENTRADA)", "MICROPHONE (ENTRÉE)", "MIKROFON (EINGABE)") }
+    if key == "va.sys_default" { return pick5(lang, "Predeterminado del sistema", "System default", "Padrão do sistema", "Par défaut du système", "Systemstandard") }
+    if key == "va.out_label" { return pick5(lang, "ALTAVOCES / AURICULARES (SALIDA)", "SPEAKERS / HEADPHONES (OUTPUT)", "ALTO-FALANTES / FONES (SAÍDA)", "HAUT-PARLEURS / CASQUE (SORTIE)", "LAUTSPRECHER / KOPFHÖRER (AUSGABE)") }
+    if key == "va.vol_title" { return pick5(lang, "Volumen y sensibilidad", "Volume & sensitivity", "Volume e sensibilidade", "Volume et sensibilité", "Lautstärke & Empfindlichkeit") }
+    if key == "va.in_gain" { return pick5(lang, "VOLUMEN DE ENTRADA (MIC)", "INPUT VOLUME (MIC)", "VOLUME DE ENTRADA (MIC)", "VOLUME D'ENTRÉE (MIC)", "EINGABELAUSTÄRKE (MIK)") }
+    if key == "va.out_vol" { return pick5(lang, "VOLUMEN DE SALIDA", "OUTPUT VOLUME", "VOLUME DE SAÍDA", "VOLUME DE SORTIE", "AUSGABELAUTSTÄRKE") }
+    if key == "va.vad_label" { return pick5(lang, "SENSIBILIDAD DE VOZ (UMBRAL)", "VOICE SENSITIVITY (THRESHOLD)", "SENSIBILIDADE DE VOZ (LIMIAR)", "SENSIBILITÉ VOCALE (SEUIL)", "SPRACHEMPFINDLICHKEIT (SCHWELLE)") }
+    if key == "va.test_title" { return pick5(lang, "Prueba de micrófono", "Microphone test", "Teste de microfone", "Test du microphone", "Mikrofontest") }
+    if key == "va.test_sub" { return pick5(lang, "Escúchate en tiempo real para ajustar ganancia y sensibilidad.", "Hear yourself in real time to tune gain and sensitivity.", "Ouça a si mesmo em tempo real para ajustar ganho e sensibilidade.", "Écoutez-vous en temps réel pour régler le gain et le seuil.", "Höre dich in Echtzeit, um Pegel und Schwelle einzustellen.") }
+    if key == "va.test_start" { return pick5(lang, "PROBAR MICRÓFONO", "TEST MICROPHONE", "TESTAR MICROFONE", "TESTER LE MICRO", "MIKROFON TESTEN") }
+    if key == "va.test_stop" { return pick5(lang, "DETENER PRUEBA", "STOP TEST", "PARAR TESTE", "ARRÊTER LE TEST", "TEST STOPPEN") }
+    if key == "va.transmitting" { return pick5(lang, "TRANSMITIENDO", "TRANSMITTING", "TRANSMITINDO", "ÉMISSION", "ÜBERTRAGUNG") }
+    if key == "va.threshold" { return pick5(lang, "Umbral", "Threshold", "Limiar", "Seuil", "Schwelle") }
+    if key == "va.level" { return pick5(lang, "Nivel actual", "Current level", "Nível atual", "Niveau actuel", "Aktueller Pegel") }
+
+    // Appearance & Language
+    if key == "app.lang_title" { return pick5(lang, "Idioma de la aplicación", "Application language", "Idioma do aplicativo", "Langue de l'application", "App-Sprache") }
+    if key == "app.lang_sub" { return pick5(lang, "Cambia todos los textos de la interfaz al instante.", "Switch every interface label immediately.", "Altere todos os textos da interface instantaneamente.", "Changez tous les textes de l'interface immédiatement.", "Alle Oberflächentexte sofort umschalten.") }
+    if key == "app.bg_title" { return pick5(lang, "Fondos de la aplicación", "App backgrounds", "Planos de fundo", "Arrière-plans", "App-Hintergründe") }
+    if key == "app.bg_sub" { return pick5(lang, "Elige un fondo de alta calidad o sube una imagen desde tu equipo.", "Pick a high-res wallpaper or upload an image from your computer.", "Escolha um fundo de alta qualidade ou envie uma imagem do seu PC.", "Choisissez un fond haute qualité ou importez une image locale.", "Wähle ein HD-Bild oder lade ein lokales Bild hoch.") }
+    if key == "app.local_img" { return pick5(lang, "IMAGEN LOCAL", "LOCAL IMAGE", "IMAGEM LOCAL", "IMAGE LOCALE", "LOKALES BILD") }
+    if key == "app.fx_title" { return pick5(lang, "Ajustes visuales en tiempo real", "Real-time visual adjustments", "Ajustes visuais em tempo real", "Réglages visuels en temps réel", "Echtzeit-Bildeinstellungen") }
+    if key == "app.reset" { return pick5(lang, "RESTABLECER", "RESET", "REDEFINIR", "RÉINITIALISER", "ZURÜCKSETZEN") }
+    if key == "app.blur" { return pick5(lang, "DESENFOQUE (BLUR)", "BLUR", "DESFOQUE (BLUR)", "FLOU (BLUR)", "UNSCHÄRFE (BLUR)") }
+    if key == "app.contrast" { return pick5(lang, "CONTRASTE", "CONTRAST", "CONTRASTE", "CONTRASTE", "KONTRAST") }
+    if key == "app.brightness" { return pick5(lang, "BRILLO", "BRIGHTNESS", "BRILHO", "LUMINOSITÉ", "HELLIGKEIT") }
+    if key == "app.saturation" { return pick5(lang, "SATURACIÓN", "SATURATION", "SATURAÇÃO", "SATURATION", "SÄTTIGUNG") }
+    if key == "app.scrim" { return pick5(lang, "OSCURIDAD DEL FONDO (SCRIM)", "BACKDROP DIM (SCRIM)", "ESCURECIMENTO DO FUNDO", "ASSOMBRISSEMENT DU FOND", "HINTERGRUND-ABDUNKLUNG") }
+    if key == "app.panel_opacity" { return pick5(lang, "OPACIDAD DE PANELES", "PANEL OPACITY", "OPACIDADE DOS PAINÉIS", "OPACITÉ DES PANNEAUX", "PANEL-DECKKRAFT") }
+    if key == "app.canopy_title" { return pick5(lang, "Textura ambiental (canopy arterial)", "Ambient texture (arterial canopy)", "Textura ambiente (canopy arterial)", "Texture ambiante (canopy artériel)", "Umgebungstextur (Arterien-Canopy)") }
+    if key == "app.canopy_sub" { return pick5(lang, "Superpone ramificaciones rojas sutiles sobre el fondo elegido.", "Overlays subtle crimson branches across the selected wallpaper.", "Sobrepõe ramificações vermelhas sutis sobre o fundo.", "Superpose de subtiles branches cramoisies sur le fond.", "Legt dezente karmesinrote Zweige über den Hintergrund.") }
+    if key == "app.on" { return pick5(lang, "ACTIVADO", "ON", "ATIVADO", "ACTIVÉ", "EIN") }
+    if key == "app.off" { return pick5(lang, "DESACTIVADO", "OFF", "DESATIVADO", "DÉSACTIVÉ", "AUS") }
+
+    // Server Settings
+    if key == "gs.tab_profile" { return pick5(lang, "Perfil de servidor", "Server profile", "Perfil do servidor", "Profil du serveur", "Serverprofil") }
+    if key == "gs.tab_tag" { return pick5(lang, "Etiqueta del servidor", "Server tag", "Etiqueta do servidor", "Tag du serveur", "Server-Tag") }
+    if key == "gs.tab_members" { return pick5(lang, "Miembros", "Members", "Membros", "Membres", "Mitglieder") }
+    if key == "gs.tab_roles" { return pick5(lang, "Roles", "Roles", "Cargos", "Rôles", "Rollen") }
+    if key == "gs.tab_invites" { return pick5(lang, "Invitaciones", "Invites", "Convites", "Invitations", "Einladungen") }
+    if key == "gs.tab_audit" { return pick5(lang, "Registro de auditoría", "Audit log", "Registro de auditoria", "Journal d'audit", "Audit-Protokoll") }
+    if key == "gs.tab_bans" { return pick5(lang, "Baneos", "Bans", "Banimentos", "Bannissements", "Sperren") }
+    if key == "gs.tab_automod" { return pick5(lang, "AutoMod", "AutoMod", "AutoMod", "AutoMod", "AutoMod") }
+    if key == "gs.delete_server" { return pick5(lang, "ELIMINAR SERVIDOR", "DELETE SERVER", "EXCLUIR SERVIDOR", "SUPPRIMER LE SERVEUR", "SERVER LÖSCHEN") }
+    if key == "gs.leave_server" { return pick5(lang, "ABANDONAR SERVIDOR", "LEAVE SERVER", "SAIR DO SERVIDOR", "QUITTER LE SERVEUR", "SERVER VERLASSEN") }
+    if key == "gs.save_server" { return pick5(lang, "GUARDAR SERVIDOR", "SAVE SERVER", "SALVAR SERVIDOR", "ENREGISTRER", "SERVER SPEICHERN") }
+
+    key.clone()
+}
+
+priv const MONTHS_EN: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+priv const MONTHS_PT: [str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+priv const MONTHS_FR: [str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+priv const MONTHS_DE: [str; 12] = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
+
+pub fn format_date_i18n(ts_ms: i64, lang: str) -> str {
+    let l = normalize_lang(lang)
+    if ts_ms <= 0 { return t(l, "chat.today") }
+    if l == "es" { return format_date_es(ts_ms) }
+    let z = (ts_ms / 86_400_000) + 719468
+    let era = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let y0 = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let y = if m <= 2 { y0 + 1 } else { y0 }
+    let m_idx = (m - 1).to_u64()
+    if m_idx >= 12 { return "${d}/${m}/${y}" }
+    if l == "en" { return "${MONTHS_EN[m_idx]} ${d}, ${y}" }
+    if l == "pt" { return "${d} de ${MONTHS_PT[m_idx]} de ${y}" }
+    if l == "fr" { return "${d} ${MONTHS_FR[m_idx]} ${y}" }
+    "${d}. ${MONTHS_DE[m_idx]} ${y}"
+}

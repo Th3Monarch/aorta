@@ -513,13 +513,13 @@ priv fn presence_color(presence: str, online: bool) -> ui.Color {
     status_online()
 }
 
-priv fn presence_label(presence: str, online: bool) -> str {
+priv fn presence_label(presence: str, online: bool, lang: str) -> str {
     let p = shared.normalize_presence(presence)
-    if p == "invisible" { return "Invisible" }
-    if !online { return "Desconectado" }
-    if p == "idle" { return "Ausente" }
-    if p == "dnd" { return "No molestar" }
-    "En línea"
+    if p == "invisible" { return t(lang, "presence.invisible") }
+    if !online { return t(lang, "presence.offline") }
+    if p == "idle" { return t(lang, "presence.idle") }
+    if p == "dnd" { return t(lang, "presence.dnd") }
+    t(lang, "presence.online")
 }
 
 priv fn pack_img(s: AppState, key: str) -> ui.ImageId {
@@ -1226,17 +1226,36 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
         draw_vein_backdrop(mut v, "onb_atm", s.img_glow, false)
         v.col("onb_center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 18.0 }) { mut v =>
             v.col("onb_hero", ui.Box { w: .Fill, align: .Center, gap: 7.0 }) { mut v =>
+                let lg = s.prefs.lang
                 draw_orbital_mark(mut v, "onb_mark", 78.0, s.img_mark, 21.0, true)
                 v.text("onb_title", "VEIN", title)
-                v.text("onb_sub", "Comunicación nativa por GPU — forjada en Blood", sub)
+                v.text("onb_sub", t(lg, "app.subtitle"), sub)
                 v.row("onb_badges", ui.Box { w: .Hug, justify: .Center, gap: 8.0, align: .Center, pad: ui.Insets.xy(0.0, 3.0) }) { mut v =>
                     draw_serum_badge(mut v, "ob_1", "ARGON2ID", crimson_glow_soft(), accent_border(), ui.Color.from_rgb(0xFFD6DC, 1.0), f)
-                    draw_serum_badge(mut v, "ob_2", "D3D12 NATIVO", rose_gold_soft(), rose_gold_border(), rose_gold(), f)
+                    draw_serum_badge(mut v, "ob_2", "D3D12", rose_gold_soft(), rose_gold_border(), rose_gold(), f)
                     draw_serum_badge(mut v, "ob_3", "SERUM FX", white_line(0.16), white_line(0.26), ink_primary(), f)
+                }
+                v.row("onb_langs", ui.Box { w: .Hug, gap: 5.0, align: .Center, pad: ui.Insets.xy(0.0, 2.0) }) { mut v =>
+                    for li in 0..LANG_CODES.len() {
+                        let code = LANG_CODES[li]
+                        let active = normalize_lang(lg) == code
+                        let l_st = v.style(ui.Style {
+                            bg: .Some(if active { crimson_glow_soft() } else { ui.Color.from_rgb(0x0B0609, 0.72) }),
+                            hover_bg: .Some(bg_active()),
+                            radius: 6.0,
+                            border_w: if active { 1.0 } else { 0.5 },
+                            border: .Some(if active { rose_gold() } else { white_line(0.18) }),
+                            pad: ui.Insets.xy(8.0, 3.0),
+                            transition: tr_swift(),
+                        })
+                        let l_t = v.style(ui.Style { color: .Some(if active { rose_gold() } else { ink_muted() }), font: mono_font(f, 9.0, true), text_trim: .Cap })
+                        centered_btn(mut v, "onb_lg_${li}", LANG_BADGES[li], .Hug, .Fixed(22.0), l_st, l_t, .SetLanguage(code.clone()))
+                    }
                 }
             }
 
             v.stack("onb_card_wrap", ui.Box { w: .Fixed(card_w), h: .Fixed(anim_card_h), align: .Center, justify: .Center }) { mut v =>
+                let lg = s.prefs.lang
                 v.col("onb_card", ui.Box { w: .Fixed(card_w), h: .Fixed(anim_card_h), gap: 13.0, justify: .Center, style: card }) { mut v =>
                     v.row("auth_tabs", ui.Box { w: .Fill, h: .Fixed(38.0), gap: 4.0, style: tab_rail }) { mut v =>
                         v.stack("tab_login_st", ui.Box { w: .Fill, h: .Fill }) { mut v =>
@@ -1244,33 +1263,33 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                                 v.rect("auth_tab_ind_l", ui.Box { w: .Fill, h: .Fill, style: tab_on })
                                 v.shared("auth-tab-pill")
                             }
-                            centered_btn(mut v, "tab_login", "INICIAR SESIÓN", .Fill, .Fill, if !is_reg { v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 7.0 }) } else { tab_off }, if !is_reg { tab_t_on } else { tab_t_off }, .SetAuthMode(.Login))
+                            centered_btn(mut v, "tab_login", t(lg, "auth.login"), .Fill, .Fill, if !is_reg { v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 7.0 }) } else { tab_off }, if !is_reg { tab_t_on } else { tab_t_off }, .SetAuthMode(.Login))
                         }
                         v.stack("tab_reg_st", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                             if is_reg {
                                 v.rect("auth_tab_ind_r", ui.Box { w: .Fill, h: .Fill, style: tab_on })
                                 v.shared("auth-tab-pill")
                             }
-                            centered_btn(mut v, "tab_reg", "REGISTRARSE", .Fill, .Fill, if is_reg { v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 7.0 }) } else { tab_off }, if is_reg { tab_t_on } else { tab_t_off }, .SetAuthMode(.Register))
+                            centered_btn(mut v, "tab_reg", t(lg, "auth.register"), .Fill, .Fill, if is_reg { v.style(ui.Style { bg: .Some(ui.Color.clear()), radius: 7.0 }) } else { tab_off }, if is_reg { tab_t_on } else { tab_t_off }, .SetAuthMode(.Register))
                         }
                     }
 
                     v.col("f_srv", ui.Box { gap: 5.0 }) { mut v =>
-                        v.text("l_srv", "SERVIDOR O ENLACE DE INVITACIÓN", lbl)
+                        v.text("l_srv", t(lg, "auth.server_url"), lbl)
                         let st_srv = glass_field_style(mut v, f, false, 13.5, s.server_url.is_empty())
                         v.row("bx_srv", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
                             v.field("in_srv", "http://127.0.0.1:8787 o vein://host/codigo", s.server_url, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_srv }, { move val => Msg.SetServerUrl { value: move val } })
                         }
                     }
                     v.col("f_user", ui.Box { gap: 5.0 }) { mut v =>
-                        v.text("l_user", "USUARIO", lbl)
+                        v.text("l_user", t(lg, "auth.username"), lbl)
                         let st_usr = glass_field_style(mut v, f, false, 13.5, s.join_username.is_empty())
                         v.row("bx_user", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
-                            v.field("in_user", "Elige tu nombre", s.join_username, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_usr }, { move val => Msg.SetJoinUsername { value: move val } })
+                            v.field("in_user", t(lg, "auth.username_ph"), s.join_username, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_usr }, { move val => Msg.SetJoinUsername { value: move val } })
                         }
                     }
                     v.col("f_pw", ui.Box { gap: 5.0 }) { mut v =>
-                        v.text("l_pw", "CONTRASEÑA", lbl)
+                        v.text("l_pw", t(lg, "auth.password"), lbl)
                         let hide_chars = !s.show_password && !s.join_password.is_empty()
                         let st_pw = v.style(ui.Style {
                             bg: .Some(ui.Color.clear()),
@@ -1283,7 +1302,7 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                         })
                         v.row("bx_pw", ui.Box { w: .Fill, h: .Fixed(38.0), gap: 8.0, align: .Center, style: field_box }) { mut v =>
                             v.stack("pw_in_st", ui.Box { w: .Fill, h: .Fixed(34.0), align: .Center }) { mut v =>
-                                v.field("in_pw", "Mínimo 8 caracteres", s.join_password, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_pw }, { move val => Msg.SetJoinPassword { value: move val } })
+                                v.field("in_pw", t(lg, "auth.password_ph"), s.join_password, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_pw }, { move val => Msg.SetJoinPassword { value: move val } })
                                 if hide_chars {
                                     v.row("pw_mask_r", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Start, style: v.style(ui.Style { blocks_input: false }) }) { mut v =>
                                         v.text("pw_mask", mask_bullets(s.join_password), pw_mask_st)
@@ -1306,7 +1325,7 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                             transition: tr_swift(),
                         })
                         v.col("f_inv", ui.Box { gap: 5.0, style: inv_wrap_st }) { mut v =>
-                            v.text("l_inv", "CÓDIGO DE INVITACIÓN", lbl)
+                            v.text("l_inv", t(lg, "auth.invite"), lbl)
                             let st_inv = glass_field_style(mut v, f, false, 13.5, s.join_invite.is_empty())
                             v.row("bx_inv", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
                                 v.field("in_inv", "vein-dev", s.join_invite, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_inv }, { move val => Msg.SetJoinInvite { value: move val } })
@@ -1321,11 +1340,11 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                     }
 
                     let btn_label = if s.join_busy {
-                        "Conectando..."
+                        "..."
                     } else if is_reg {
-                        "Crear cuenta"
+                        t(lg, "auth.create_account")
                     } else {
-                        "Entrar"
+                        t(lg, "auth.enter")
                     }
                     v.row("onb_go", ui.Box { w: .Fill, h: .Fixed(42.0), gap: 10.0, align: .Center, justify: .Center, style: cta_st }) { mut v =>
                         v.on_click(.SubmitAuth)
@@ -1865,7 +1884,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                 v.col("sb_head", ui.Box { w: .Fill, h: .Fill, justify: .End, gap: 3.0, style: banner_pad }) { mut v =>
                     if s.dm_mode {
                         v.row("dm_hdr_r", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
-                            v.text("sb_gname", "MENSAJES", gname_st)
+                            v.text("sb_gname", t(s.prefs.lang, "sb.messages"), gname_st)
                             v.space()
                             if s.guilds.len() > 0 {
                                 v.row("sb_back_g", ui.Box { w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
@@ -1874,7 +1893,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                                 }
                             }
                         }
-                        v.text("sb_motto", "Conversaciones directas", gmotto_st)
+                        v.text("sb_motto", t(s.prefs.lang, "sb.dm_subtitle"), gmotto_st)
                     } else {
                         v.row("sb_title_r", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
                             v.text("sb_gname", truncate_short(guild_name_of(s, s.active_guild_id), 13), gname_st)
@@ -1975,7 +1994,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                         }
                     } else {
                         v.row("ch_sec", ui.Box { w: .Fill, align: .Center, pad: ui.Insets { left: 8.0, top: 6.0, right: 2.0, bottom: 8.0, specified: true } }) { mut v =>
-                            v.text("ch_sec_t", "CANALES DE TEXTO", sec_st)
+                            v.text("ch_sec_t", t(s.prefs.lang, "sb.text_channels"), sec_st)
                             v.space()
                             v.row("ch_add", ui.Box { w: .Fixed(22.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: add_ch_st }) { mut v =>
                                 v.on_click(.OpenCreateChannel)
@@ -2019,7 +2038,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
 
                         v.spacer("vsec_sp", .Fill, .Fixed(12.0))
                         v.row("vch_sec", ui.Box { w: .Fill, align: .Center, pad: ui.Insets { left: 8.0, top: 4.0, right: 2.0, bottom: 6.0, specified: true } }) { mut v =>
-                            v.text("vch_sec_t", "CANALES DE VOZ", sec_st)
+                            v.text("vch_sec_t", t(s.prefs.lang, "sb.voice_channels"), sec_st)
                         }
                         for ch in s.channels {
                             if ch.kind != "voice" || ch.guild_id != s.active_guild_id { continue }
@@ -2138,7 +2157,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                         }
                         v.col("vbar_c", ui.Box { w: .Fill, gap: 6.0, style: vbar_pad }) { mut v =>
                             v.row("vbar_top", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                                v.text("vbar_h", "VOZ CONECTADA · HEARTBEAT", vbar_h)
+                                v.text("vbar_h", t(s.prefs.lang, "sb.voice_connected"), vbar_h)
                             }
                             v.text("vbar_n", "#${channel_name_of(s, s.voice_channel_id)}", vbar_s)
                             let _ = vb_t
@@ -2868,7 +2887,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                                         draw_avatar_decorated(mut v, "dmha_${mem.id}", mem.username, 30.0, f, mem.online, mem.avatar_id, mem.accent_hex, mem.avatar_frame, mem.presence_status, s.loaded_images, s.asset_pack, true, false)
                                         v.col("dmhi_${mem.id}", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
                                             v.text("dmhn_${mem.id}", shared.effective_display_name(mem.display_name, mem.username), v.style(ui.Style { color: .Some(ink_primary()), font: font_of(f, 13.5, FACE_GEIST_SEMIBOLD, ui.FACE_SEMIBOLD) }))
-                                            v.text("dmhs_${mem.id}", if mem.online { presence_label(mem.presence_status, true) } else { "Sin conexión" }, dm_sub_t)
+                                            v.text("dmhs_${mem.id}", if mem.online { presence_label(mem.presence_status, true, s.prefs.lang) } else { t(s.prefs.lang, "presence.offline") }, dm_sub_t)
                                         }
                                         centered_btn(mut v, "dmho_${mem.id}", "Abrir MD", .Hug, .Fixed(26.0), dm_cta, dm_cta_t, .OpenDm(mem.id))
                                     }
@@ -2944,7 +2963,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                             for i in 0..msgs.len() {
                                 let new_day = i == 0 || day_index_utc(msgs[i].created_at_ms) != day_index_utc(msgs[i - 1].created_at_ms)
                                 if new_day {
-                                    draw_date_divider(mut v, "dd_${msgs[i].id}", format_date_es(msgs[i].created_at_ms), f)
+                                    draw_date_divider(mut v, "dd_${msgs[i].id}", format_date_i18n(msgs[i].created_at_ms, s.prefs.lang), f)
                                 }
                                 let grouped = !new_day && i > 0 && msgs[i].author_id == msgs[i - 1].author_id && msgs[i].reply_to_id == 0
                                 draw_message_row(s, msgs[i], grouped, is_dm, mut v)
@@ -3110,7 +3129,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                                         draw_icon_plus(mut v, "att_ic", 12.0, rose_gold())
                                     }
                                     draw_serum_badge(mut v, "cmp_md", "MD", crimson_glow_soft(), accent_border(), rose_gold(), f)
-                                    let ph = if is_dm { "Mensaje a @${ch_name}..." } else { "Escribir en #${ch_name}..." }
+                                    let ph = if is_dm { "@${ch_name}..." } else { "${t(s.prefs.lang, "chat.write_in")} #${ch_name}..." }
                                     v.field("draft_in", ph, s.draft, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: composer_fld }, { move val => Msg.SetDraft { value: move val } })
                                     v.shared("composer-field")
                                     let emo_btn_st = v.style(ui.Style {
@@ -3217,7 +3236,7 @@ priv fn draw_member_card(s: AppState, m: shared.UserInfo, mut v: ui.View<Msg>) {
                 } else if !m.status_text.is_empty() {
                     truncate_short(m.status_text, 18)
                 } else {
-                    presence_label(m.presence_status, m.online)
+                    presence_label(m.presence_status, m.online, s.prefs.lang)
                 }
                 v.text("${prefix}s_${m.id}", st_label, sub_st)
             }
@@ -3290,7 +3309,7 @@ priv fn draw_members_drawer(s: AppState, mut v: ui.View<Msg>) {
             }
             v.col("mem_body", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                 v.row("mem_hdr", ui.Box { w: .Fill, h: .Fixed(62.0), align: .Center, style: hdr_st }) { mut v =>
-                    v.text("mem_title", "MIEMBROS", title_st)
+                    v.text("mem_title", t(s.prefs.lang, "members.title"), title_st)
                     v.space()
                     draw_serum_badge(mut v, "mem_cnt", "${online_cnt} LIVE", status_online_soft(), status_online().with_alpha(0.45), status_online(), f)
                 }
@@ -3376,7 +3395,7 @@ priv fn draw_quick_switcher(s: AppState, mut v: ui.View<Msg>) {
                 v.key(.Escape, ui.Mods {}, .CloseQuickSwitcher)
                 v.on_click(.Noop)
                 v.row("qk_hdr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                    v.text("qk_title", "JUMP TO CHANNEL", title_st)
+                    v.text("qk_title", t(s.prefs.lang, "modal.quick_title"), title_st)
                     v.space()
                     draw_kbd(mut v, "qk_ku", "↑↓", f)
                     draw_kbd(mut v, "qk_ke", "ENTER", f)
@@ -3483,7 +3502,7 @@ priv fn draw_search_modal(s: AppState, mut v: ui.View<Msg>) {
                 v.key(.Escape, ui.Mods {}, .CloseSearch)
                 v.on_click(.Noop)
                 v.row("sr_hdr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                    v.text("sr_title", "SEARCH MESSAGES", title_st)
+                    v.text("sr_title", t(s.prefs.lang, "modal.search_title"), title_st)
                     v.space()
                     centered_btn(mut v, "sr_scope", if s.search_all_channels { "SCOPE: ALL" } else { "SCOPE: HERE" }, .Hug, .Fixed(22.0), chip_st, chip_t, .ToggleSearchScope)
                     draw_esc_btn(mut v, "sr_esc", f, .CloseSearch)
@@ -3580,7 +3599,7 @@ priv fn draw_pins_modal(s: AppState, mut v: ui.View<Msg>) {
                 v.key(.Escape, ui.Mods {}, .ClosePins)
                 v.on_click(.Noop)
                 v.row("pn_hdr", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
-                    v.text("pn_title", "PINNED MESSAGES", title_st)
+                    v.text("pn_title", t(s.prefs.lang, "modal.pins_title"), title_st)
                     v.space()
                     draw_esc_btn(mut v, "pn_esc", f, .ClosePins)
                 }
@@ -3675,7 +3694,7 @@ priv fn draw_create_and_manage_modals(s: AppState, mut v: ui.View<Msg>) {
                     v.key(.Escape, ui.Mods {}, .CloseCreateGuild)
                     v.on_click(.Noop)
                     v.row("cg_hdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                        v.text("cg_t", "CREAR O UNIRSE", title_st)
+                        v.text("cg_t", t(s.prefs.lang, "modal.create_guild_title"), title_st)
                         v.space()
                         draw_esc_btn(mut v, "cg_esc", f, .CloseCreateGuild)
                     }
@@ -3715,7 +3734,7 @@ priv fn draw_create_and_manage_modals(s: AppState, mut v: ui.View<Msg>) {
                     v.key(.Escape, ui.Mods {}, .CloseCreateChannel)
                     v.on_click(.Noop)
                     v.row("cc_hdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                        v.text("cc_t", "CREAR CANAL", title_st)
+                        v.text("cc_t", t(s.prefs.lang, "modal.create_channel_title"), title_st)
                         v.space()
                         draw_esc_btn(mut v, "cc_esc", f, .CloseCreateChannel)
                     }
@@ -3756,7 +3775,7 @@ priv fn draw_create_and_manage_modals(s: AppState, mut v: ui.View<Msg>) {
                     v.key(.Escape, ui.Mods {}, .CloseEditChannel)
                     v.on_click(.Noop)
                     v.row("ec_hdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                        v.text("ec_t", "ADMINISTRAR CANAL", title_st)
+                        v.text("ec_t", t(s.prefs.lang, "modal.manage_channel_title"), title_st)
                         v.space()
                         draw_esc_btn(mut v, "ec_esc", f, .CloseEditChannel)
                     }
@@ -4674,7 +4693,7 @@ priv fn draw_message_menu(s: AppState, mut v: ui.View<Msg>) {
             v.row("mm_addrx", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
                 v.on_click(.OpenReactionEmojiPicker(m.id))
                 draw_icon_smiley(mut v, "mm_rxi", 15.0, ink_secondary())
-                v.text("mm_rxt", "Agregar reacción", txt_st)
+                v.text("mm_rxt", t(s.prefs.lang, "menu.add_reaction"), txt_st)
                 v.space()
                 v.text("mm_rxa", ">", muted_t)
             }
@@ -4683,24 +4702,24 @@ priv fn draw_message_menu(s: AppState, mut v: ui.View<Msg>) {
                 v.row("mm_ed", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
                     v.on_click(.StartEdit(m.id))
                     draw_icon_edit(mut v, "mm_edi", 15.0, ink_secondary())
-                    v.text("mm_edt", "Editar mensaje", txt_st)
+                    v.text("mm_edt", t(s.prefs.lang, "menu.edit"), txt_st)
                 }
             }
             v.row("mm_rep", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
                 v.on_click(.StartReply(m.id))
                 draw_icon_reply(mut v, "mm_repi", 15.0, ink_secondary())
-                v.text("mm_rept", "Responder", txt_st)
+                v.text("mm_rept", t(s.prefs.lang, "menu.reply"), txt_st)
             }
             v.row("mm_fwd", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
                 v.on_click(.OpenForwardMessage(m.id))
                 draw_icon_forward(mut v, "mm_fwdi", 15.0, ink_secondary())
-                v.text("mm_fwdt", "Reenviar", txt_st)
+                v.text("mm_fwdt", t(s.prefs.lang, "menu.forward"), txt_st)
             }
             v.rect("mm_d2", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
             v.row("mm_cp", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
                 v.on_click(.CopyText { text: m.body.clone(), label: "texto del mensaje" })
                 draw_icon_copy(mut v, "mm_cpi", 15.0, ink_secondary())
-                v.text("mm_cpt", "Copiar texto", txt_st)
+                v.text("mm_cpt", t(s.prefs.lang, "menu.copy_text"), txt_st)
             }
             if can_pin {
                 v.row("mm_pin", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: row_st }) { mut v =>
@@ -4720,7 +4739,7 @@ priv fn draw_message_menu(s: AppState, mut v: ui.View<Msg>) {
                 v.row("mm_del", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: danger_row_st }) { mut v =>
                     v.on_click(.RequestDeleteMessage(m.id))
                     draw_icon_trash(mut v, "mm_deli", 15.0, danger_ink())
-                    v.text("mm_delt", "Eliminar mensaje", danger_t)
+                    v.text("mm_delt", t(s.prefs.lang, "menu.delete"), danger_t)
                 }
             }
             v.rect("mm_d4", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
@@ -4738,8 +4757,8 @@ priv fn draw_emoji_picker(s: AppState, mut v: ui.View<Msg>) {
     let f = s.fonts_loaded
     let emojis = shared.search_emojis(s.emoji_query, s.emoji_category)
     let hdr_lbl = match s.emoji_target {
-        .Composer => "ELEGIR EMOJI"
-        .Reaction(_) => "AGREGAR REACCIÓN"
+        .Composer => t(s.prefs.lang, "modal.emoji_pick")
+        .Reaction(_) => t(s.prefs.lang, "modal.emoji_react")
     }
     let bg_st = v.style(ui.Style {
         overlay: true,
@@ -4929,8 +4948,8 @@ priv fn draw_delete_message_modal(s: AppState, mut v: ui.View<Msg>) {
         v.col("dm_del_card", ui.Box { w: .Fixed(440.0), h: .Hug, gap: 14.0, style: card_st }) { mut v =>
             v.key(.Escape, ui.Mods {}, .CancelDeleteMessage)
             v.on_click(.Noop)
-            v.text("dm_del_t", "ELIMINAR MENSAJE", title_st)
-            v.text("dm_del_s", "¿Seguro que quieres eliminar este mensaje? Esta acción no se puede deshacer.", sub_st)
+            v.text("dm_del_t", t(s.prefs.lang, "modal.delete_title"), title_st)
+            v.text("dm_del_s", t(s.prefs.lang, "modal.delete_desc"), sub_st)
             v.row("dm_del_pv", ui.Box { w: .Fill, gap: 10.0, align: .Start, style: prev_st }) { mut v =>
                 draw_avatar(mut v, "dm_del_av", m.author_name, 34.0, f, false, "", "", s.loaded_images)
                 v.col("dm_del_c", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
@@ -5006,7 +5025,7 @@ priv fn draw_forward_message_modal(s: AppState, mut v: ui.View<Msg>) {
             v.key(.Escape, ui.Mods {}, .CloseForwardMessage)
             v.on_click(.Noop)
             v.row("fw_hdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                v.text("fw_t", "REENVIAR MENSAJE", title_st)
+                v.text("fw_t", t(s.prefs.lang, "modal.forward_title"), title_st)
                 v.space()
                 centered_btn(mut v, "fw_x", "CERRAR", .Hug, .Fixed(24.0), cancel_st, cancel_t, .CloseForwardMessage)
             }
@@ -5100,7 +5119,7 @@ priv fn draw_profile_preview_card(
                 v.col("${key}_bub", ui.Box { w: .Fill, gap: 3.0, style: bubble_st }) { mut v =>
                     let st_show = if status_text.trim().is_empty() { "Sin estado personalizado" } else { truncate_short(status_text, 34) }
                     v.text("${key}_bub_t", st_show, bubble_t)
-                    v.text("${key}_pr_t", presence_label(presence_status, online), pres_t)
+                    v.text("${key}_pr_t", presence_label(presence_status, online, "es"), pres_t)
                 }
             }
             v.col("${key}_id", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
@@ -5402,11 +5421,11 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
     let eff_name = shared.effective_display_name(s.me.display_name, s.me.username)
 
     let tab_title = match s.settings_tab {
-        .Account => "CUENTA"
-        .Profile => "PERFILES"
-        .VoiceAudio => "VOZ Y AUDIO"
-        .Appearance => "APARIENCIA"
-        .Security => "SEGURIDAD"
+        .Account => t(s.prefs.lang, "set.tab_account").upper()
+        .Profile => t(s.prefs.lang, "set.tab_profile").upper()
+        .VoiceAudio => t(s.prefs.lang, "set.tab_voice").upper()
+        .Appearance => t(s.prefs.lang, "set.tab_appearance").upper()
+        .Security => t(s.prefs.lang, "set.tab_security").upper()
     }
 
     let backdrop = v.style(ui.Style {
@@ -5455,9 +5474,15 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                     }
                 }
                 v.rect("pf_rdiv1", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_h_st })
-                v.text("pf_rsec", "AJUSTES DE USUARIO", lbl_st)
+                v.text("pf_rsec", t(s.prefs.lang, "set.header"), lbl_st)
 
-                let tabs_t: [str; 5] = ["Cuenta", "Perfiles", "Voz y audio", "Apariencia", "Seguridad"]
+                let tabs_t: [str; 5] = [
+                    t(s.prefs.lang, "set.tab_account"),
+                    t(s.prefs.lang, "set.tab_profile"),
+                    t(s.prefs.lang, "set.tab_voice"),
+                    t(s.prefs.lang, "set.tab_appearance"),
+                    t(s.prefs.lang, "set.tab_security"),
+                ]
                 let tabs_v: [SettingsTab; 5] = [.Account, .Profile, .VoiceAudio, .Appearance, .Security]
                 for i in 0..5u64 {
                     let active = s.settings_tab == tabs_v[i]
@@ -5497,7 +5522,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                 v.row("pf_signout", ui.Box { w: .Fill, h: .Fixed(34.0), gap: 7.0, align: .Center, justify: .Center, style: danger_st }) { mut v =>
                     v.on_click(.SignOut)
                     draw_icon_leave(mut v, "pf_so_i", 13.5, danger_ink())
-                    v.text("pf_so_t", "CERRAR SESIÓN", danger_t)
+                    v.text("pf_so_t", t(s.prefs.lang, "set.sign_out"), danger_t)
                 }
             }
 
@@ -5552,7 +5577,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                             v.text("pf_adn", eff_name, sec_h)
                                             draw_role_badge(mut v, "pf_arl", s.me.role, f)
                                         }
-                                        v.text("pf_aun", "@${s.me.username}  ·  ${presence_label(s.me.presence_status, true)}", sub_st)
+                                        v.text("pf_aun", "@${s.me.username}  ·  ${presence_label(s.me.presence_status, true, s.prefs.lang)}", sub_st)
                                     }
                                     centered_btn(mut v, "pf_aep", "Editar perfil", .Hug, .Fixed(30.0), cta_st, cta_t, .SelectSettingsTab(.Profile))
                                 }
@@ -5660,7 +5685,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                             // Scrollable editor form
                             v.scroll("pf_pscroll", ui.Box { w: .Fill, h: .Fill, style: pf_scroll_st }) { mut v =>
                                 v.col("pf_pform", ui.Box { w: .Fill, gap: 10.0, style: body_pad }) { mut v =>
-                                    v.text("pf_scroll_hint", "Desplaza con la rueda para ver todas las opciones de perfil.", sub_st)
+                                    v.text("pf_scroll_hint", t(s.prefs.lang, "set.profile_scroll_hint"), sub_st)
                                     v.row("pf_r1", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
                                         v.col("pf_fdn", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
                                             v.text("pf_ldn", "NOMBRE VISIBLE", lbl_st)
@@ -5888,7 +5913,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
 
                             // Sticky live preview column with always-visible Save/Cancel actions
                             v.col("pf_prev_col", ui.Box { w: .Fixed(288.0), h: .Fill, gap: 10.0, style: pv_pad }) { mut v =>
-                                v.text("pf_pv_lbl", "VISTA PREVIA EN VIVO", lbl_st)
+                                v.text("pf_pv_lbl", t(s.prefs.lang, "set.live_preview"), lbl_st)
                                 draw_profile_preview_card(
                                     mut v,
                                     "pf_pv_card",
@@ -5917,12 +5942,12 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                     let dirty_st = v.style(ui.Style { overlay: true, bg: .Some(ui.Color.from_rgb(0x2D1B0A, 0.96)), radius: 8.0, border_w: 0.6, border: .Some(status_warn().with_alpha(0.65)), pad: ui.Insets.xy(10.0, 5.0) })
                                     let dirty_t = v.style(ui.Style { color: .Some(status_warn()), font: mono_font(f, 9.0, true) })
                                     v.row("pf_dirty", ui.Box { w: .Fill, align: .Center, justify: .Center, style: dirty_st }) { mut v =>
-                                        v.text("pf_dirty_t", "Cambios sin guardar — pulsa GUARDAR", dirty_t)
+                                        v.text("pf_dirty_t", t(s.prefs.lang, "set.unsaved"), dirty_t)
                                     }
                                 }
                                 v.row("pf_btns", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
-                                    centered_btn(mut v, "pf_no", "CANCELAR", .Hug, .Fixed(36.0), cancel_st, cancel_t, .CloseProfile)
-                                    centered_btn(mut v, "pf_ok", "GUARDAR PERFIL", .Fill, .Fixed(36.0), cta_st, cta_t, .SubmitProfile)
+                                    centered_btn(mut v, "pf_no", t(s.prefs.lang, "modal.cancel"), .Hug, .Fixed(36.0), cancel_st, cancel_t, .CloseProfile)
+                                    centered_btn(mut v, "pf_ok", t(s.prefs.lang, "set.save_profile"), .Fill, .Fixed(36.0), cta_st, cta_t, .SubmitProfile)
                                 }
                             }
                         }
@@ -5932,16 +5957,16 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                             v.col("pf_vcnt", ui.Box { w: .Fill, gap: 14.0, style: body_pad }) { mut v =>
                                 v.col("pf_vdev_c", ui.Box { w: .Fill, gap: 10.0, style: card_st }) { mut v =>
                                     v.row("pf_vhdr", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                                        v.text("pf_vh", "Dispositivos de entrada y salida", sec_h)
+                                        v.text("pf_vh", t(s.prefs.lang, "va.devices_title"), sec_h)
                                         v.space()
                                         v.row("pf_vref", ui.Box { w: .Hug, h: .Fixed(26.0), gap: 5.0, align: .Center, justify: .Center, style: btn_st }) { mut v =>
                                             v.on_click(.RefreshAudioDevices)
                                             draw_icon_refresh(mut v, "pf_vref_i", 12.0, rose_gold())
-                                            v.text("pf_vref_t", "ACTUALIZAR", btn_t)
+                                            v.text("pf_vref_t", t(s.prefs.lang, "va.refresh"), btn_t)
                                         }
                                     }
 
-                                    v.text("pf_vin_l", "MICRÓFONO (ENTRADA)", lbl_st)
+                                    v.text("pf_vin_l", t(s.prefs.lang, "va.mic_label"), lbl_st)
                                     let def_in_on = s.prefs.audio_in_dev < 0
                                     let def_in_st = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if def_in_on { bg_active_channel() } else { ui.Color.from_rgb(0x130B10, 1.0) }), hover_bg: .Some(bg_active()), radius: 8.0, border_w: if def_in_on { 1.0 } else { 0.5 }, border: .Some(if def_in_on { rose_gold() } else { white_line(0.14) }), pad: ui.Insets.xy(11.0, 7.0), transition: tr_swift() })
                                     v.row("pf_vin_def", ui.Box { w: .Fill, align: .Center, gap: 8.0, style: def_in_st }) { mut v =>
@@ -5965,7 +5990,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                     }
 
                                     v.spacer("pf_vsp1", .Fill, .Fixed(4.0))
-                                    v.text("pf_vout_l", "ALTAVOCES / AURICULARES (SALIDA)", lbl_st)
+                                    v.text("pf_vout_l", t(s.prefs.lang, "va.out_label"), lbl_st)
                                     let def_out_on = s.prefs.audio_out_dev < 0
                                     let def_out_st = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if def_out_on { bg_active_channel() } else { ui.Color.from_rgb(0x130B10, 1.0) }), hover_bg: .Some(bg_active()), radius: 8.0, border_w: if def_out_on { 1.0 } else { 0.5 }, border: .Some(if def_out_on { rose_gold() } else { white_line(0.14) }), pad: ui.Insets.xy(11.0, 7.0), transition: tr_swift() })
                                     v.row("pf_vout_def", ui.Box { w: .Fill, align: .Center, gap: 8.0, style: def_out_st }) { mut v =>
@@ -5990,21 +6015,21 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                 }
 
                                 v.col("pf_vvol_c", ui.Box { w: .Fill, gap: 12.0, style: card_st }) { mut v =>
-                                    v.text("pf_vvol_h", "Volumen y sensibilidad", sec_h)
-                                    draw_slider_control(mut v, "sl_ingain", "VOLUMEN DE ENTRADA (MIC)", s.prefs.audio_in_gain, 0, 200, 10, "%", f, .AudioInGain)
-                                    draw_slider_control(mut v, "sl_outvol", "VOLUMEN DE SALIDA", s.prefs.audio_out_vol, 0, 200, 10, "%", f, .AudioOutVol)
-                                    draw_slider_control(mut v, "sl_vad", "SENSIBILIDAD DE VOZ (UMBRAL)", s.prefs.audio_vad_thresh, 1, 40, 1, "", f, .AudioVadThresh)
+                                    v.text("pf_vvol_h", t(s.prefs.lang, "va.vol_title"), sec_h)
+                                    draw_slider_control(mut v, "sl_ingain", t(s.prefs.lang, "va.in_gain"), s.prefs.audio_in_gain, 0, 200, 10, "%", f, .AudioInGain)
+                                    draw_slider_control(mut v, "sl_outvol", t(s.prefs.lang, "va.out_vol"), s.prefs.audio_out_vol, 0, 200, 10, "%", f, .AudioOutVol)
+                                    draw_slider_control(mut v, "sl_vad", t(s.prefs.lang, "va.vad_label"), s.prefs.audio_vad_thresh, 1, 40, 1, "", f, .AudioVadThresh)
                                 }
 
                                 v.col("pf_vtest_c", ui.Box { w: .Fill, gap: 10.0, style: card_st }) { mut v =>
                                     v.row("pf_vth", ui.Box { w: .Fill, align: .Center }) { mut v =>
                                         v.col("pf_vthl", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                                            v.text("pf_vtht", "Prueba de micrófono", sec_h)
-                                            v.text("pf_vths", "Escúchate en tiempo real para ajustar ganancia y sensibilidad.", sub_st)
+                                            v.text("pf_vtht", t(s.prefs.lang, "va.test_title"), sec_h)
+                                            v.text("pf_vths", t(s.prefs.lang, "va.test_sub"), sub_st)
                                         }
                                         let tb_st = if s.mic_test_active { danger_st } else { cta_st }
                                         let tb_t = if s.mic_test_active { danger_t } else { cta_t }
-                                        centered_btn(mut v, "pf_vtest_b", if s.mic_test_active { "DETENER PRUEBA" } else { "PROBAR MICRÓFONO" }, .Hug, .Fixed(32.0), tb_st, tb_t, .ToggleMicTest)
+                                        centered_btn(mut v, "pf_vtest_b", if s.mic_test_active { t(s.prefs.lang, "va.test_stop") } else { t(s.prefs.lang, "va.test_start") }, .Hug, .Fixed(32.0), tb_st, tb_t, .ToggleMicTest)
                                     }
                                     v.row("pf_vmeter", ui.Box { w: .Fill, h: .Fixed(18.0), gap: 3.0, align: .Center }) { mut v =>
                                         let bars: i32 = 24
@@ -6028,7 +6053,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                     } else {
                                         "Nivel actual: ${s.audio_level}% — Umbral: ${s.prefs.audio_vad_thresh}"
                                     }
-                                    v.text("pf_vm_lbl", sp_txt, sub_st)
+                                    v.text("pf_vm_lbl", if s.audio_level >= s.prefs.audio_vad_thresh && (s.mic_test_active || s.voice_channel_id > 0) { "${t(s.prefs.lang, "va.level")}: ${s.audio_level}% — ${t(s.prefs.lang, "va.transmitting")}" } else { "${t(s.prefs.lang, "va.level")}: ${s.audio_level}% — ${t(s.prefs.lang, "va.threshold")}: ${s.prefs.audio_vad_thresh}" }, sub_st)
                                 }
                             }
                         }
@@ -6036,16 +6061,45 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                     .Appearance => {
                         v.scroll("pf_appscroll", ui.Box { w: .Fill, h: .Fill, style: pf_scroll_st }) { mut v =>
                             v.col("pf_appcnt", ui.Box { w: .Fill, gap: 14.0, style: body_pad }) { mut v =>
+                                v.col("pf_lang_c", ui.Box { w: .Fill, gap: 10.0, style: card_st }) { mut v =>
+                                    v.col("pf_lang_h", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                                        v.text("pf_lang_t", t(s.prefs.lang, "app.lang_title"), sec_h)
+                                        v.text("pf_lang_s", t(s.prefs.lang, "app.lang_sub"), sub_st)
+                                    }
+                                    v.row("pf_lang_row", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
+                                        for li in 0..LANG_CODES.len() {
+                                            let code = LANG_CODES[li]
+                                            let active = normalize_lang(s.prefs.lang) == code
+                                            let l_btn = v.style(ui.Style {
+                                                overlay: true,
+                                                blocks_input: false,
+                                                bg: .Some(if active { crimson_glow_soft() } else { bg_surface() }),
+                                                hover_bg: .Some(bg_active()),
+                                                radius: 8.0,
+                                                border_w: if active { 1.3 } else { 0.5 },
+                                                border: .Some(if active { crimson_bright() } else { white_line(0.16) }),
+                                                pad: ui.Insets.xy(10.0, 6.0),
+                                                transition: tr_swift(),
+                                            })
+                                            let l_tx = v.style(ui.Style { color: .Some(if active { ui.Color.from_rgb(0xFFFFFF, 1.0) } else { ink_secondary() }), font: font_of(f, 12.0, if active { FACE_GEIST_SEMIBOLD } else { FACE_GEIST_MEDIUM }, ui.FACE_MEDIUM) })
+                                            v.row("pf_lg_${li}", ui.Box { w: .Fill, h: .Fixed(32.0), gap: 5.0, align: .Center, justify: .Center, style: l_btn }) { mut v =>
+                                                v.on_click(.SetLanguage(code.clone()))
+                                                v.text("pf_lgt_${li}", LANG_NAMES[li], l_tx)
+                                                if active { draw_icon_check(mut v, "pf_lgk_${li}", 12.0, status_online()) }
+                                            }
+                                        }
+                                    }
+                                }
                                 v.col("pf_bggal", ui.Box { w: .Fill, gap: 10.0, style: card_st }) { mut v =>
                                     v.row("pf_bgh", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
                                         v.col("pf_bghl", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                                            v.text("pf_bgt", "Fondos de la aplicación", sec_h)
-                                            v.text("pf_bgs", "Elige un fondo de alta calidad o sube una imagen desde tu equipo.", sub_st)
+                                            v.text("pf_bgt", t(s.prefs.lang, "app.bg_title"), sec_h)
+                                            v.text("pf_bgs", t(s.prefs.lang, "app.bg_sub"), sub_st)
                                         }
                                         v.row("pf_bgup", ui.Box { w: .Hug, h: .Fixed(30.0), gap: 6.0, align: .Center, justify: .Center, style: btn_st }) { mut v =>
                                             v.on_click(.PickAppBackground)
                                             draw_icon_upload(mut v, "pf_bgup_i", 12.5, rose_gold())
-                                            v.text("pf_bgup_t", "IMAGEN LOCAL", btn_t)
+                                            v.text("pf_bgup_t", t(s.prefs.lang, "app.local_img"), btn_t)
                                         }
                                         if !s.prefs.bg_custom_path.is_empty() {
                                             v.row("pf_bgcl", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: cancel_st }) { mut v =>
@@ -6105,25 +6159,25 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
 
                                 v.col("pf_bgfx", ui.Box { w: .Fill, gap: 12.0, style: card_st }) { mut v =>
                                     v.row("pf_bgfxh", ui.Box { w: .Fill, align: .Center }) { mut v =>
-                                        v.text("pf_bgfxt", "Ajustes visuales en tiempo real", sec_h)
+                                        v.text("pf_bgfxt", t(s.prefs.lang, "app.fx_title"), sec_h)
                                         v.space()
-                                        centered_btn(mut v, "pf_bg_rst", "RESTABLECER", .Hug, .Fixed(26.0), cancel_st, cancel_t, .ResetAppearance)
+                                        centered_btn(mut v, "pf_bg_rst", t(s.prefs.lang, "app.reset"), .Hug, .Fixed(26.0), cancel_st, cancel_t, .ResetAppearance)
                                     }
-                                    draw_slider_control(mut v, "sl_blur", "DESENFOQUE (BLUR)", s.prefs.bg_blur, 0, 24, 2, " px", f, .BgBlur)
-                                    draw_slider_control(mut v, "sl_contrast", "CONTRASTE", s.prefs.bg_contrast, 50, 180, 5, "%", f, .BgContrast)
-                                    draw_slider_control(mut v, "sl_bright", "BRILLO", s.prefs.bg_brightness, 40, 150, 5, "%", f, .BgBrightness)
-                                    draw_slider_control(mut v, "sl_sat", "SATURACIÓN", s.prefs.bg_saturation, 0, 180, 10, "%", f, .BgSaturation)
-                                    draw_slider_control(mut v, "sl_scrim", "OSCURIDAD DEL FONDO (SCRIM)", s.prefs.bg_scrim_dim, 0, 90, 5, "%", f, .BgScrimDim)
-                                    draw_slider_control(mut v, "sl_popac", "OPACIDAD DE PANELES", s.prefs.panel_opacity, 55, 100, 3, "%", f, .PanelOpacity)
+                                    draw_slider_control(mut v, "sl_blur", t(s.prefs.lang, "app.blur"), s.prefs.bg_blur, 0, 24, 2, " px", f, .BgBlur)
+                                    draw_slider_control(mut v, "sl_contrast", t(s.prefs.lang, "app.contrast"), s.prefs.bg_contrast, 50, 180, 5, "%", f, .BgContrast)
+                                    draw_slider_control(mut v, "sl_bright", t(s.prefs.lang, "app.brightness"), s.prefs.bg_brightness, 40, 150, 5, "%", f, .BgBrightness)
+                                    draw_slider_control(mut v, "sl_sat", t(s.prefs.lang, "app.saturation"), s.prefs.bg_saturation, 0, 180, 10, "%", f, .BgSaturation)
+                                    draw_slider_control(mut v, "sl_scrim", t(s.prefs.lang, "app.scrim"), s.prefs.bg_scrim_dim, 0, 90, 5, "%", f, .BgScrimDim)
+                                    draw_slider_control(mut v, "sl_popac", t(s.prefs.lang, "app.panel_opacity"), s.prefs.panel_opacity, 55, 100, 3, "%", f, .PanelOpacity)
 
                                     v.row("pf_can_row", ui.Box { w: .Fill, align: .Center, pad: ui.Insets.xy(0.0, 2.0) }) { mut v =>
                                         v.col("pf_can_l", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
-                                            v.text("pf_can_t", "Textura ambiental (canopy arterial)", val_st)
-                                            v.text("pf_can_s", "Superpone ramificaciones rojas sutiles sobre el fondo elegido.", sub_st)
+                                            v.text("pf_can_t", t(s.prefs.lang, "app.canopy_title"), val_st)
+                                            v.text("pf_can_s", t(s.prefs.lang, "app.canopy_sub"), sub_st)
                                         }
                                         let c_st = if s.prefs.show_canopy { cta_st } else { cancel_st }
                                         let c_t = if s.prefs.show_canopy { cta_t } else { cancel_t }
-                                        centered_btn(mut v, "pf_can_b", if s.prefs.show_canopy { "ACTIVADO" } else { "DESACTIVADO" }, .Hug, .Fixed(28.0), c_st, c_t, .ToggleShowCanopy)
+                                        centered_btn(mut v, "pf_can_b", if s.prefs.show_canopy { t(s.prefs.lang, "app.on") } else { t(s.prefs.lang, "app.off") }, .Hug, .Fixed(28.0), c_st, c_t, .ToggleShowCanopy)
                                     }
                                 }
                             }
@@ -6133,7 +6187,7 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                         v.scroll("pf_sscroll", ui.Box { w: .Fill, h: .Fill, style: pf_scroll_st }) { mut v =>
                             v.col("pf_scnt", ui.Box { w: .Fill, gap: 16.0, style: body_pad }) { mut v =>
                                 v.col("pf_spw", ui.Box { w: .Fill, gap: 10.0, style: card_st }) { mut v =>
-                                    v.text("pf_spwh", "Cambiar contraseña", sec_h)
+                                    v.text("pf_spwh", t(s.prefs.lang, "set.change_password"), sec_h)
                                     v.text("pf_spws", "Al actualizar tu contraseña se cerrarán automáticamente las demás sesiones abiertas.", sub_st)
 
                                     let hide1 = !s.acct_cur_pw.is_empty()
@@ -6225,7 +6279,7 @@ priv fn draw_member_profile_card(s: AppState, mut v: ui.View<Msg>) {
     } else if !m.status_text.is_empty() {
         m.status_text.clone()
     } else {
-        presence_label(m.presence_status, m.online)
+        presence_label(m.presence_status, m.online, s.prefs.lang)
     }
 
     let mw: f32 = 344.0
