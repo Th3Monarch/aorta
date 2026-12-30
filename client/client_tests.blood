@@ -962,7 +962,7 @@ test "voice audio and appearance tabs render and escape closes active overlays" 
     handle_msg(mut s, .SetPanelOpacity(72), mut cmds, cmd_tx, ev_ch)
     assert s.prefs.panel_opacity == 72
     handle_msg(mut s, .ResetAppearance, mut cmds, cmd_tx, ev_ch)
-    assert s.prefs.bg_blur == 0 && s.prefs.panel_opacity == 88 && s.bg_source_dirty
+    assert s.prefs.bg_blur == 0 && s.prefs.panel_opacity == 100 && s.prefs.bg_preset == "solid" && s.bg_source_dirty
     handle_msg(mut s, .EscapeKey, mut cmds, cmd_tx, ev_ch)
     assert !s.profile_open && !s.mic_test_active
 

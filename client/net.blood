@@ -49,14 +49,14 @@ pub struct UserPrefs {
     pub audio_in_gain: i32 = 100,
     pub audio_out_vol: i32 = 100,
     pub audio_vad_thresh: i32 = 5,
-    pub bg_preset: str = "aorta_hero",
+    pub bg_preset: str = "solid",
     pub bg_custom_path: str = "",
     pub bg_blur: i32 = 0,
     pub bg_contrast: i32 = 100,
     pub bg_brightness: i32 = 100,
     pub bg_saturation: i32 = 100,
-    pub bg_scrim_dim: i32 = 54,
-    pub panel_opacity: i32 = 88,
+    pub bg_scrim_dim: i32 = 90,
+    pub panel_opacity: i32 = 100,
     pub show_canopy: bool = false,
 }
 

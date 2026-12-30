@@ -25,9 +25,6 @@ pub fn load_aorta_fonts(mut win: ui.Window, dir: str) -> bool needs { ui.WindowH
     let ok_med = win.font(FACE_GEIST_MEDIUM, "${dir}/geist-medium.ttf", 1u8)
     let ok_semi = win.font(FACE_GEIST_SEMIBOLD, "${dir}/geist-half.ttf", 2u8)
     let ok_bold = win.font(FACE_GEIST_BOLD, "${dir}/geist-bold.ttf", 3u8)
-    let _ = win.font(FACE_SERIF_TITLE, "${dir}/serif-title.ttf", 0u8)
-    let _ = win.font(FACE_CINZEL_DISPLAY, "${dir}/cinzel-dec-bold.ttf", 3u8)
-    let _ = win.font(FACE_SERIF_ITALIC, "${dir}/serif-italic.ttf", 0u8)
     let _ = win.font(FACE_MONO_REG, "${dir}/jbmono-regular.ttf", 0u8)
     let _ = win.font(FACE_MONO_SEMI, "${dir}/jbmono-semibold.ttf", 2u8)
     ok_reg && ok_med && ok_semi && ok_bold
@@ -121,7 +118,17 @@ pub fn decode_rgba_from_file(path: str) -> Option<(Vec<u8>, u64, u64)> needs { s
     .Some((out, nw, nh))
 }
 
+pub fn is_solid_backdrop(s: AppState) -> bool {
+    s.prefs.bg_custom_path.trim().is_empty() && (s.prefs.bg_preset == "solid" || s.prefs.bg_preset.is_empty())
+}
+
 pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.Fs, ui.WindowHost, AortaImgFxSys } {
+    if is_solid_backdrop(s) {
+        s.bg_source_dirty = false
+        s.bg_filter_dirty = false
+        s.bg_filtered_tex = ui.ImageId.none()
+        return
+    }
     if s.bg_source_dirty {
         s.bg_source_dirty = false
         let flavor = std.path.host_flavor()
@@ -179,7 +186,8 @@ pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.
 
 pub fn panel_alpha_scale(s: AppState, base_alpha: f32) -> f32 {
     let pct = s.prefs.panel_opacity
-    let clamped = if pct < 55 { 55 } else if pct > 100 { 100 } else { pct }
+    if pct >= 100 { return 1.0 }
+    let clamped = if pct < 55 { 55 } else { pct }
     let a = base_alpha * (clamped.to_f32() / 100.0)
     if a < 0.0 { 0.0 } else if a > 1.0 { 1.0 } else { a }
 }

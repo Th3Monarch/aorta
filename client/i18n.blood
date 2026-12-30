@@ -178,6 +178,7 @@ pub fn t(lang: str, key: str) -> str {
     if key == "app.lang_sub" { return pick5(lang, "Se aplica al instante en toda la app", "Applies immediately across the app", "Aplicado imediatamente no app", "Appliqué immédiatement dans l'app", "Sofort in der gesamten App aktiv") }
     if key == "app.bg_title" { return pick5(lang, "Fondos", "Backgrounds", "Planos de fundo", "Arrière-plans", "Hintergründe") }
     if key == "app.bg_sub" { return pick5(lang, "Elige un fondo o selecciona una imagen local", "Pick a wallpaper or choose a local image", "Escolha um fundo ou imagem local", "Choisissez un fond ou une image locale", "Wähle ein Bild oder eine lokale Datei") }
+    if key == "app.solid_bg" { return pick5(lang, "Sólido", "Solid", "Sólido", "Uni", "Einfarbig") }
     if key == "app.local_img" { return pick5(lang, "Imagen local", "Local image", "Imagem local", "Image locale", "Lokales Bild") }
     if key == "app.fx_title" { return pick5(lang, "Ajustes del fondo", "Background adjustments", "Ajustes do fundo", "Réglages du fond", "Hintergrundanpassung") }
     if key == "app.reset" { return pick5(lang, "Restablecer", "Reset", "Redefinir", "Réinitialiser", "Zurücksetzen") }

@@ -1046,14 +1046,13 @@ priv fn draw_aorta_backdrop_cfg(
 
     v.stack("${key}_wrap", ui.Box { w: .Fill, h: .Fill, style: clip_st }) { mut v =>
         v.decorative()
-        if !img_glow.is_none() {
-            v.row("${key}_img_c", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Center }) { mut v =>
-                v.decorative()
-                v.image("${key}_img", ui.Size { w: bg_w, h: bg_h }, img_glow)
-            }
-        } else {
-            let g1 = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x141416, 1.0), to: bg_void(), vertical: true }) })
-            v.rect("${key}_fb", ui.Box { w: .Fill, h: .Fill, style: g1 })
+        if img_glow.is_none() {
+            v.rect("${key}_solid", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(bg_void()), blocks_input: false }) })
+            return
+        }
+        v.row("${key}_img_c", ui.Box { w: .Fill, h: .Fill, align: .Start, justify: .Center }) { mut v =>
+            v.decorative()
+            v.image("${key}_img", ui.Size { w: bg_w, h: bg_h }, img_glow)
         }
         v.col("${key}_scrim", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.decorative()
@@ -1089,9 +1088,9 @@ priv fn mask_bullets(s: str) -> str {
 
 priv fn draw_role_badge(mut v: ui.View<Msg>, key: str, role: str, fonts: bool) {
     if role == "owner" {
-        draw_serum_badge(mut v, key, "OWNER", rose_gold_soft(), rose_gold_border(), rose_gold(), fonts)
+        draw_serum_badge(mut v, key, "Owner", rose_gold_soft(), rose_gold_border(), rose_gold(), fonts)
     } else if role == "admin" {
-        draw_serum_badge(mut v, key, "ADMIN", crimson_glow_soft(), accent_border(), ui.Color.from_rgb(0xFFD6DC, 1.0), fonts)
+        draw_serum_badge(mut v, key, "Admin", crimson_glow_soft(), accent_border(), ui.Color.from_rgb(0xFFD6DC, 1.0), fonts)
     }
 }
 
@@ -1210,7 +1209,7 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
     })
 
     v.stack("onb_root", ui.Box { w: .Fill, h: .Fill, style: root }) { mut v =>
-        draw_aorta_backdrop(mut v, "onb_atm", s.img_glow, false)
+        draw_aorta_backdrop(mut v, "onb_atm", if is_solid_backdrop(s) { ui.ImageId.none() } else { s.img_glow }, false)
         v.col("onb_center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 20.0 }) { mut v =>
             v.col("onb_hero", ui.Box { w: .Fill, align: .Center, gap: 8.0 }) { mut v =>
                 let lg = s.prefs.lang
@@ -1341,11 +1340,9 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
 
 priv fn draw_md_spans(mut v: ui.View<Msg>, key: str, spans: Vec<MdSpan>, base_size: f32, fonts: bool, is_heading: bool, is_quote: bool, my_username: str) {
     let normal_st = v.style(ui.Style {
-        color: .Some(ink_primary()),
+        color: .Some(if is_quote { ink_secondary() } else { ink_primary() }),
         font: if is_heading {
-            font_of(fonts, base_size, FACE_SERIF_TITLE, ui.FACE_SEMIBOLD)
-        } else if is_quote {
-            font_of(fonts, base_size, FACE_SERIF_ITALIC, ui.FACE_REGULAR)
+            font_of(fonts, base_size, FACE_GEIST_SEMIBOLD, ui.FACE_SEMIBOLD)
         } else {
             font_of(fonts, base_size, FACE_GEIST_REGULAR, ui.FACE_REGULAR)
         },
@@ -1353,25 +1350,25 @@ priv fn draw_md_spans(mut v: ui.View<Msg>, key: str, spans: Vec<MdSpan>, base_si
     let bold_st = v.style(ui.Style {
         color: .Some(ui.Color.from_rgb(0xFFFFFF, 1.0)),
         font: if is_heading {
-            font_of(fonts, base_size, FACE_SERIF_TITLE, ui.FACE_BOLD)
+            font_of(fonts, base_size, FACE_GEIST_BOLD, ui.FACE_BOLD)
         } else {
             font_of(fonts, base_size, FACE_GEIST_SEMIBOLD, ui.FACE_SEMIBOLD)
         },
     })
     let italic_st = v.style(ui.Style {
-        color: .Some(rose_gold()),
-        font: font_of(fonts, base_size + 1.5, FACE_SERIF_ITALIC, ui.FACE_REGULAR),
+        color: .Some(ink_primary()),
+        font: font_of(fonts, base_size, FACE_GEIST_MEDIUM, ui.FACE_MEDIUM),
     })
     let link_st = v.style(ui.Style { color: .Some(ink_link()), font: font_of(fonts, base_size, FACE_GEIST_MEDIUM, ui.FACE_MEDIUM) })
     let code_chip = v.style(ui.Style {
-        bg: .Some(crimson_glow_soft()),
+        bg: .Some(bg_surface()),
         radius: 5.0,
         border_w: 0.5,
-        border: .Some(accent_border()),
+        border: .Some(border_subtle()),
         pad: ui.Insets.xy(5.0, 1.0),
     })
     let code_t = v.style(ui.Style {
-        color: .Some(ui.Color.from_rgb(0xFFD0DA, 1.0)),
+        color: .Some(ink_code()),
         font: mono_font(fonts, base_size - 1.5, false),
     })
     let mention_me_chip = v.style(ui.Style {
@@ -1434,14 +1431,13 @@ priv fn draw_md_spans(mut v: ui.View<Msg>, key: str, spans: Vec<MdSpan>, base_si
 priv fn draw_markdown_body(mut v: ui.View<Msg>, msg_key: str, body: str, fonts: bool, my_username: str) {
     let blocks = parse_markdown(body)
     let quote_card = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0xE0122F, 0.12)),
-        radius: 9.0,
+        bg: .Some(bg_card()),
+        radius: 8.0,
         border_w: 0.5,
-        border: .Some(accent_border()),
+        border: .Some(border_subtle()),
         pad: ui.Insets { left: 10.0, top: 8.0, right: 12.0, bottom: 8.0, specified: true },
     })
-    let quote_bar_a = v.style(ui.Style { bg: .Some(crimson_bright()), radius: 2.0 })
-    let quote_bar_b = v.style(ui.Style { bg: .Some(rose_gold().with_alpha(0.65)), radius: 2.0 })
+    let quote_bar_a = v.style(ui.Style { bg: .Some(white_line(0.45)), radius: 2.0 })
 
     v.col("${msg_key}_md", ui.Box { w: .Fill, gap: 7.0 }) { mut v =>
         for i in 0..blocks.len() {
@@ -1454,12 +1450,9 @@ priv fn draw_markdown_body(mut v: ui.View<Msg>, msg_key: str, body: str, fonts: 
                 }
                 .Quote { spans } => {
                     v.row(bk, ui.Box { w: .Fill, gap: 10.0, align: .Center, justify: .Start, style: quote_card }) { mut v =>
-                        v.row("${bk}_bars", ui.Box { w: .Hug, gap: 2.0, align: .Center }) { mut v =>
-                            v.rect("${bk}_ba", ui.Box { w: .Fixed(2.5), h: .Fixed(22.0), style: quote_bar_a })
-                            v.rect("${bk}_bb", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: quote_bar_b })
-                        }
+                        v.rect("${bk}_ba", ui.Box { w: .Fixed(2.5), h: .Fixed(20.0), style: quote_bar_a })
                         v.col("${bk}_tw", ui.Box { w: .Fill, align: .Start }) { mut v =>
-                            draw_md_spans(mut v, "${bk}_s", spans, 15.0, fonts, false, true, my_username)
+                            draw_md_spans(mut v, "${bk}_s", spans, 13.5, fonts, false, true, my_username)
                         }
                     }
                 }
@@ -1539,7 +1532,7 @@ priv fn draw_rail(s: AppState, mut v: ui.View<Msg>) {
         clip_children: true,
     })
     let rail_pad = v.style(ui.Style {
-        pad: ui.Insets.xy(0.0, 14.0),
+        pad: ui.Insets.xy(0.0, 10.0),
     })
     let div_st = v.style(ui.Style { bg: .Some(panel_seam()) })
     let dm_btn_st = v.style(ui.Style {
@@ -1582,26 +1575,26 @@ priv fn draw_rail(s: AppState, mut v: ui.View<Msg>) {
     v.row("rail_wrap", ui.Box { w: .Fixed(72.5), h: .Fill }) { mut v =>
         v.stack("rail", ui.Box { w: .Fixed(72.0), h: .Fill, style: rail_st }) { mut v =>
             let _ = (rail_vh, rail_tex)
-            v.col("rail_col", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 8.0, style: rail_pad }) { mut v =>
-            // Top Direct Messages (MD) toggle.
+            v.col("rail_col", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 0.0 }) { mut v =>
+            // Top Direct Messages (MD) toggle aligned to 56px header datum.
             let dm_pill_st = v.style(ui.Style {
                 bg: .Some(crimson_bright()),
                 radius: 2.0,
                 blocks_input: false,
                 transition: tr_morph(),
             })
-            v.stack("dm_rail_st", ui.Box { w: .Fill, h: .Fixed(50.0) }) { mut v =>
+            v.stack("dm_rail_st", ui.Box { w: .Fill, h: .Fixed(56.0) }) { mut v =>
                 if s.dm_mode {
                     v.row("dm_p_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Start, style: v.style(ui.Style { blocks_input: false }) }) { mut v =>
-                        v.rect("dm_pill", ui.Box { w: .Fixed(3.0), h: .Fixed(26.0), style: dm_pill_st })
+                        v.rect("dm_pill", ui.Box { w: .Fixed(3.0), h: .Fixed(24.0), style: dm_pill_st })
                         v.shared("rail-pill")
                     }
                 }
                 let _ = dm_txt
                 v.row("dm_b_wrap", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-                    v.row("dm_btn", ui.Box { w: .Fixed(44.0), h: .Fixed(42.0), align: .Center, justify: .Center, style: dm_btn_st }) { mut v =>
+                    v.row("dm_btn", ui.Box { w: .Fixed(40.0), h: .Fixed(40.0), align: .Center, justify: .Center, style: dm_btn_st }) { mut v =>
                         v.on_click(.ToggleDmMode)
-                        draw_icon_dm(mut v, "dm_btn_ic", 20.0, if s.dm_mode { ui.Color.from_rgb(0xFFFFFF, 1.0) } else { rose_gold() })
+                        draw_icon_dm(mut v, "dm_btn_ic", 19.0, if s.dm_mode { ui.Color.from_rgb(0xFFFFFF, 1.0) } else { rose_gold() })
                     }
                 }
                 if dm_unread > 0 {
@@ -1610,8 +1603,9 @@ priv fn draw_rail(s: AppState, mut v: ui.View<Msg>) {
                     }
                 }
             }
-            v.rect("dm_div", ui.Box { w: .Fixed(30.0), h: .Fixed(0.5), style: div_st })
+            v.rect("dm_div", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
 
+            v.col("rail_guilds", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 8.0, style: rail_pad }) { mut v =>
             for i in 0..s.guilds.len() {
                 let g = s.guilds[i]
                 let active = !s.dm_mode && g.id == s.active_guild_id
@@ -1699,9 +1693,16 @@ priv fn draw_rail(s: AppState, mut v: ui.View<Msg>) {
             }
 
             v.space()
-            v.row("ws_ind", ui.Box { gap: 5.0, align: .Center, style: dock_st }) { mut v =>
-                v.rect("ws_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_st })
-                v.text("ws_txt", if s.ws_connected { "Live" } else { "Sync" }, ws_lbl)
+            }
+            v.rect("rail_fdiv", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
+            let rail_foot_st = v.style(ui.Style {
+                bg: .Some(ui.Color.from_rgb(0x111113, panel_alpha_scale(s, 0.96))),
+            })
+            v.row("rail_foot", ui.Box { w: .Fill, h: .Fixed(64.0), align: .Center, justify: .Center, style: rail_foot_st }) { mut v =>
+                v.row("ws_ind", ui.Box { gap: 5.0, align: .Center, style: dock_st }) { mut v =>
+                    v.rect("ws_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: dot_st })
+                    v.text("ws_txt", if s.ws_connected { "Live" } else { "Sync" }, ws_lbl)
+                }
             }
             }
         }
@@ -1782,8 +1783,8 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
         text_trim: .Cap,
     })
     let footer_st = v.style(ui.Style {
-        bg: .Some(ui.Color.from_rgb(0x111113, 0.96)),
-        pad: ui.Insets.xy(12.0, 10.0),
+        bg: .Some(ui.Color.from_rgb(0x111113, panel_alpha_scale(s, 0.96))),
+        pad: ui.Insets.xy(12.0, 0.0),
     })
     let me_name_st = v.style(ui.Style { color: .Some(ink_primary()), font: font_of(f, 13.0, FACE_GEIST_SEMIBOLD, ui.FACE_SEMIBOLD) })
     let online_st = v.style(ui.Style { color: .Some(status_online()), font: mono_font(f, 9.5, false) })
@@ -1811,74 +1812,81 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
         v.stack("sidebar", ui.Box { w: .Fixed(256.0), h: .Fill, style: sb_st }) { mut v =>
             let _ = (sb_vh, sb_tex, sb_tex_st)
             v.col("sb_col", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.stack("sb_banner", ui.Box { w: .Fill, h: .Fixed(122.0), style: banner_clip }) { mut v =>
-                if !s.dm_mode && !pack_sb_bn.is_none() {
-                    v.image("sb_bimg", ui.Size { w: 256.0, h: 122.0 }, pack_sb_bn)
-                } else if !s.dm_mode && !sb_bn_id.is_empty() && s.loaded_images.lookup(sb_bn_id) is .Some(gbimg) {
-                    v.image("sb_bimg", ui.Size { w: 256.0, h: 122.0 }, gbimg.id)
-                } else if !s.dm_mode && sb_bn_col is .Some(bc) {
-                    let bgrad = v.style(ui.Style { gradient: .Some(ui.Gradient { from: bc, to: ui.Color.from_rgb(0x131315, 0.96), vertical: true }) })
-                    v.rect("sb_bhx", ui.Box { w: .Fill, h: .Fill, style: bgrad })
-                } else if !s.dm_mode && s.active_guild_id > 0 && !def_sb_bn.is_none() {
-                    v.image("sb_bimg", ui.Size { w: 256.0, h: 122.0 }, def_sb_bn)
-                } else if !s.img_banner.is_none() {
-                    v.image("sb_bimg", ui.Size { w: 256.0, h: 122.0 }, s.img_banner)
-                }
-                v.rect("sb_bscrim", ui.Box { w: .Fill, h: .Fill, style: banner_scrim })
-                v.rect("sb_bedge_r", ui.Box { w: .Fill, h: .Fill, style: banner_edge_r })
-                v.col("sb_head", ui.Box { w: .Fill, h: .Fill, justify: .End, gap: 3.0, style: banner_pad }) { mut v =>
-                    if s.dm_mode {
-                        v.row("dm_hdr_r", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
-                            v.text("sb_gname", t(s.prefs.lang, "sb.messages"), gname_st)
-                            v.space()
-                            if s.guilds.len() > 0 {
-                                v.row("sb_back_g", ui.Box { w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
-                                    v.on_click(.ToggleDmMode)
-                                    draw_icon_back(mut v, "sb_bk_ic", 13.0, rose_gold())
-                                }
-                            }
+            let sb_hdr_st = v.style(ui.Style {
+                bg: .Some(bg_sidebar().with_alpha(panel_alpha_scale(s, 0.96))),
+                pad: ui.Insets.xy(14.0, 0.0),
+            })
+            let _ = (banner_clip, banner_scrim, banner_edge_r, banner_pad, gmotto_st, def_sb_bn)
+            v.row("sb_head_bar", ui.Box { w: .Fill, h: .Fixed(56.0), gap: 6.0, align: .Center, style: sb_hdr_st }) { mut v =>
+                if s.dm_mode {
+                    v.text("sb_gname", t(s.prefs.lang, "sb.messages"), gname_st)
+                    v.space()
+                    if s.guilds.len() > 0 {
+                        v.row("sb_back_g", ui.Box { w: .Fixed(26.0), h: .Fixed(26.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
+                            v.on_click(.ToggleDmMode)
+                            draw_icon_back(mut v, "sb_bk_ic", 13.0, rose_gold())
                         }
-                        v.text("sb_motto", t(s.prefs.lang, "sb.dm_subtitle"), gmotto_st)
-                    } else {
-                        v.row("sb_title_r", ui.Box { w: .Fill, align: .Center, gap: 6.0 }) { mut v =>
-                            v.text("sb_gname", truncate_short(guild_name_of(s, s.active_guild_id), 13), gname_st)
-                            if !sb_tag.is_empty() {
-                                draw_guild_tag_pill(mut v, "sb_gtag", sb_tag, sb_tag_hex, f, false)
-                            }
-                            v.space()
-                            if is_mod {
-                                v.row("sb_gedit", ui.Box { w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
-                                    v.on_click(.OpenEditGuild)
-                                    draw_icon_gear(mut v, "sb_ge_ic", 13.0, rose_gold())
-                                }
-                            } else if s.guilds.len() > 1 {
-                                v.row("sb_gleave", ui.Box { w: .Fixed(26.0), h: .Fixed(22.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
-                                    v.on_click(.LeaveGuild(s.active_guild_id))
-                                    draw_icon_leave(mut v, "sb_gl_ic", 13.0, rose_gold())
-                                }
-                            }
-                        }
-                        let motto_txt = if sb_desc.trim().is_empty() { t(s.prefs.lang, "sb.community_default") } else { truncate_short(sb_desc, 28) }
-                        v.text("sb_motto", motto_txt, gmotto_st)
                     }
-                    v.row("sb_meta", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.xy(0.0, 3.0) }) { mut v =>
-                        let sdot_st = v.style(ui.Style { bg: .Some(if s.ws_connected { status_online() } else { status_warn() }), corners: .Circle })
-                        v.rect("sb_live_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: sdot_st })
-                        if !s.dm_mode && !s.invite_code.is_empty() {
-                            let inv_bundle = "${s.server_url}#${s.invite_code}"
-                            v.row("sb_inv_cp", ui.Box { w: .Hug, h: .Fixed(20.0), gap: 5.0, align: .Center, justify: .Center, style: mini_btn }) { mut v =>
-                                v.on_click(.CopyText { text: inv_bundle, label: "enlace de invitación" })
-                                v.text("sb_inv_t", s.invite_code, mini_t)
-                                draw_icon_copy(mut v, "sb_inv_ic", 10.5, ink_secondary())
-                            }
+                } else {
+                    v.text("sb_gname", truncate_short(guild_name_of(s, s.active_guild_id), 15), gname_st)
+                    if !sb_tag.is_empty() {
+                        draw_guild_tag_pill(mut v, "sb_gtag", sb_tag, sb_tag_hex, f, false)
+                    }
+                    v.space()
+                    if is_mod {
+                        v.row("sb_gedit", ui.Box { w: .Fixed(26.0), h: .Fixed(26.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
+                            v.on_click(.OpenEditGuild)
+                            draw_icon_gear(mut v, "sb_ge_ic", 13.0, rose_gold())
+                        }
+                    } else if s.guilds.len() > 1 {
+                        v.row("sb_gleave", ui.Box { w: .Fixed(26.0), h: .Fixed(26.0), align: .Center, justify: .Center, style: mini_btn }) { mut v =>
+                            v.on_click(.LeaveGuild(s.active_guild_id))
+                            draw_icon_leave(mut v, "sb_gl_ic", 13.0, rose_gold())
                         }
                     }
                 }
             }
-            draw_glow_divider(mut v, "sb_hdiv")
+            v.rect("sb_hdiv", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
 
             v.scroll("ch_list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(10.0), style: ch_list_st }) { mut v =>
                 v.col("ch_inner", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                    if !s.dm_mode {
+                        let has_custom_bn = !pack_sb_bn.is_none() || (!sb_bn_id.is_empty() && s.loaded_images.lookup(sb_bn_id) is .Some(_)) || sb_bn_col is .Some(_)
+                        if has_custom_bn {
+                            let cbn_st = v.style(ui.Style { clip_children: true, radius: 8.0, bg: .Some(bg_card()), border_w: 0.5, border: .Some(border_subtle()) })
+                            v.stack("sb_custom_bn", ui.Box { w: .Fill, h: .Fixed(64.0), style: cbn_st }) { mut v =>
+                                if !pack_sb_bn.is_none() {
+                                    v.image("sb_bimg", ui.Size { w: 236.0, h: 64.0 }, pack_sb_bn)
+                                } else if !sb_bn_id.is_empty() && s.loaded_images.lookup(sb_bn_id) is .Some(gbimg) {
+                                    v.image("sb_bimg", ui.Size { w: 236.0, h: 64.0 }, gbimg.id)
+                                } else if sb_bn_col is .Some(bc) {
+                                    let bgrad = v.style(ui.Style { gradient: .Some(ui.Gradient { from: bc, to: ui.Color.from_rgb(0x131315, 0.96), vertical: true }) })
+                                    v.rect("sb_bhx", ui.Box { w: .Fill, h: .Fill, style: bgrad })
+                                }
+                            }
+                        }
+                        if !s.invite_code.is_empty() {
+                            let inv_bundle = "${s.server_url}#${s.invite_code}"
+                            let inv_bar_st = v.style(ui.Style {
+                                bg: .Some(bg_card()),
+                                hover_bg: .Some(bg_active()),
+                                radius: 7.0,
+                                border_w: 0.5,
+                                border: .Some(border_subtle()),
+                                pad: ui.Insets.xy(10.0, 0.0),
+                            })
+                            v.row("sb_meta", ui.Box { w: .Fill, pad: ui.Insets { left: 2.0, top: 0.0, right: 2.0, bottom: 6.0, specified: true } }) { mut v =>
+                                v.row("sb_inv_cp", ui.Box { w: .Fill, h: .Fixed(26.0), gap: 6.0, align: .Center, style: inv_bar_st }) { mut v =>
+                                    v.on_click(.CopyText { text: inv_bundle, label: "enlace de invitación" })
+                                    let sdot_st = v.style(ui.Style { bg: .Some(if s.ws_connected { status_online() } else { status_warn() }), corners: .Circle })
+                                    v.rect("sb_live_dot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: sdot_st })
+                                    v.text("sb_inv_t", s.invite_code, mini_t)
+                                    v.space()
+                                    draw_icon_copy(mut v, "sb_inv_ic", 11.0, ink_secondary())
+                                }
+                            }
+                        }
+                    }
                     if s.dm_mode {
                         let empty_dm_t = v.style(ui.Style { color: .Some(ink_muted()), font: font_of(f, 12.0, FACE_GEIST_REGULAR, ui.FACE_REGULAR) })
                         v.text("dm_sec_t", t(s.prefs.lang, "sb.conversations"), sec_st)
@@ -2142,7 +2150,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
             })
             let my_sub_col = presence_color(s.me.presence_status, true)
             let me_sub_st = v.style(ui.Style { color: .Some(my_sub_col), font: mono_font(f, 9.5, false) })
-            v.row("me_bar", ui.Box { w: .Fill, gap: 6.0, align: .Center, style: footer_st }) { mut v =>
+            v.row("me_bar", ui.Box { w: .Fill, h: .Fixed(64.0), gap: 6.0, align: .Center, style: footer_st }) { mut v =>
                 v.row("me_prof_hit", ui.Box { w: .Fill, gap: 9.0, align: .Center, style: me_hit_st }) { mut v =>
                     v.on_click(.ToggleUserPopover)
                     let me_sp = s.voice_channel_id > 0 && s.local_speaking && !s.voice_muted
@@ -2506,13 +2514,10 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
     for mem in s.members { if mem.online { online_count += 1 } }
 
     let header_st = v.style(ui.Style {
-        gradient: .Some(ui.Gradient {
-            from: ui.Color.from_rgb(0x18070F, panel_alpha_scale(s, 0.36))
-            to: ui.Color.from_rgb(0x111113, panel_alpha_scale(s, 0.68))
-            vertical: true
-        }),
+        bg: .Some(bg_void().with_alpha(panel_alpha_scale(s, 0.96))),
         pad: ui.Insets { left: 18.0, top: 0.0, right: 14.0, bottom: 0.0, specified: true },
     })
+    let div_st = v.style(ui.Style { bg: .Some(panel_seam()) })
     let hash_box = v.style(ui.Style {
         bg: .Some(ui.Color.clear()),
         radius: 6.0,
@@ -2556,24 +2561,27 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
     })
     let load_more_t = v.style(ui.Style { color: .Some(rose_gold()), font: mono_font(f, 10.0, true), text_trim: .Cap })
 
+    let extra_bars: f32 = 0.0
+    if !s.toast.is_empty() { extra_bars += 34.0 }
+    if !s.info_toast.is_empty() { extra_bars += 34.0 }
+    if s.pending_attachments.len() > 0 { extra_bars += 32.0 }
+    if s.editing_message_id is .Some(_) || s.reply_to_id is .Some(_) { extra_bars += 34.0 }
+    if !typing_txt.is_empty() { extra_bars += 22.0 }
     let feed_st = v.style(ui.Style { scroll_fade_top: 24u8, overscroll: .Stretch })
     let feed_col_st = v.style(ui.Style {
-        pad: ui.Insets { left: 16.0, top: 16.0, right: 16.0, bottom: 132.0, specified: true },
+        pad: ui.Insets { left: 16.0, top: 16.0, right: 16.0, bottom: 24.0 + extra_bars, specified: true },
     })
     let ov_pass = v.style(ui.Style { overlay: true, blocks_input: false })
-    let bot_veil = v.style(ui.Style {
+    let notice_wrap = v.style(ui.Style {
         overlay: true,
         blocks_input: false,
-        gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0x0F0F10, 0.0), to: ui.Color.from_rgb(0x0F0F10, 0.90), vertical: true }),
+        pad: ui.Insets { left: 16.0, top: 0.0, right: 16.0, bottom: 8.0, specified: true },
     })
-    let composer_wrap = v.style(ui.Style {
-        overlay: true,
-        blocks_input: false,
-        pad: ui.Insets { left: 20.0, top: 0.0, right: 20.0, bottom: 16.0, specified: true },
+    let cmp_footer_st = v.style(ui.Style {
+        bg: .Some(bg_void().with_alpha(panel_alpha_scale(s, 0.96))),
+        pad: ui.Insets.xy(16.0, 0.0),
     })
     let composer_st = v.style(ui.Style {
-        overlay: true,
-        blocks_input: false,
         bg: .Some(bg_composer()),
         radius: 10.0,
         border_w: 0.6,
@@ -2581,9 +2589,8 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
         pad: ui.Insets { left: 10.0, top: 6.0, right: 8.0, bottom: 6.0, specified: true },
         transition: tr_snap(),
     })
-    let composer_fld = glass_field_style(mut v, f, true, 14.0, s.draft.is_empty())
+    let composer_fld = glass_field_style(mut v, f, false, 14.0, s.draft.is_empty())
     let send_st = v.style(ui.Style {
-        overlay: true,
         bg: .Some(ui.Color.from_rgb(0xEDEDED, 1.0)),
         hover_bg: .Some(ui.Color.from_rgb(0xFFFFFF, 1.0)),
         pressed_bg: .Some(ui.Color.from_rgb(0xD4D4D8, 1.0)),
@@ -2641,15 +2648,6 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
         pad: ui.Insets.xy(8.0, 3.0),
         transition: tr_swift(),
     })
-
-    let extra_bars: f32 = 0.0
-    if !s.toast.is_empty() { extra_bars += 34.0 }
-    if !s.info_toast.is_empty() { extra_bars += 34.0 }
-    if s.pending_attachments.len() > 0 { extra_bars += 32.0 }
-    if s.editing_message_id is .Some(_) || s.reply_to_id is .Some(_) { extra_bars += 34.0 }
-    if !typing_txt.is_empty() { extra_bars += 22.0 }
-    let bot_h: f32 = 92.0 + extra_bars
-    let anim_bot_h = v.spring("bot_dock_h", bot_h, motion.SWIFT)
 
     let mem_w: f32 = if s.show_members { 240.5 } else { 0.0 }
     let view_w = if v.width() > 600.0 { v.width() } else { 1280.0 }
@@ -2721,7 +2719,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                 v.text("mem_lb", "${online_count}", pill_t)
             }
         }
-        draw_glow_divider(mut v, "hdr_div")
+        v.rect("hdr_div", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
 
         v.stack("chat_stage", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             v.scroll("msg_feed", ui.Box { w: .Fill, h: .Fill, style: feed_st }) { mut v =>
@@ -2909,11 +2907,9 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                 }
             }
 
-            v.col("chat_ov", ui.Box { w: .Fill, h: .Fill, style: ov_pass }) { mut v =>
-                v.spacer("ov_sp", .Fill, .Fill)
-                v.stack("bot_dock", ui.Box { w: .Fill, h: .Fixed(anim_bot_h), style: ov_pass }) { mut v =>
-                    v.rect("bot_fade", ui.Box { w: .Fill, h: .Fill, style: bot_veil })
-                    v.col("dock", ui.Box { w: .Fill, h: .Fill, gap: 6.0, justify: .End, style: composer_wrap }) { mut v =>
+            if extra_bars > 0.0 {
+                v.col("chat_ov", ui.Box { w: .Fill, h: .Fill, justify: .End, style: ov_pass }) { mut v =>
+                    v.col("dock", ui.Box { w: .Fill, h: .Hug, gap: 6.0, justify: .End, style: notice_wrap }) { mut v =>
                         if !s.toast.is_empty() {
                             v.row("toast", ui.Box { w: .Fill, align: .Center, style: toast_st }) { mut v =>
                                 v.text("toast_t", s.toast, toast_t)
@@ -2976,44 +2972,45 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                                 v.text("typ_t", typing_txt, typing_st)
                             }
                         }
-                        if !no_channel {
-                            let _ = beam_w
-                            v.row("composer", ui.Box { w: .Fill, h: .Fixed(48.0), gap: 8.0, align: .Center, style: composer_st }) { mut v =>
-                                let att_btn_st = v.style(ui.Style {
-                                    overlay: true,
-                                    bg: .Some(ui.Color.clear()),
-                                    hover_bg: .Some(bg_hover()),
-                                    radius: 8.0,
-                                    transition: tr_swift(),
-                                })
-                                v.row("btn_attach", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: att_btn_st }) { mut v =>
-                                    v.on_click(.PickAttachment)
-                                    draw_icon_plus(mut v, "att_ic", 14.0, ink_secondary())
-                                }
-                                let ph = if is_dm { "${ch_name}" } else { "${t(s.prefs.lang, "chat.write_in")} #${ch_name}" }
-                                v.field("draft_in", ph, s.draft, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: composer_fld }, { move val => Msg.SetDraft { value: move val } })
-                                v.shared("composer-field")
-                                let emo_btn_st = v.style(ui.Style {
-                                    overlay: true,
-                                    bg: .Some(if s.emoji_picker_open && s.emoji_target is .Composer { bg_active() } else { ui.Color.clear() }),
-                                    hover_bg: .Some(bg_hover()),
-                                    radius: 8.0,
-                                    transition: tr_swift(),
-                                })
-                                v.row("btn_emoji", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: emo_btn_st }) { mut v =>
-                                    v.on_click(.OpenComposerEmojiPicker)
-                                    draw_icon_smiley(mut v, "emo_ic", 17.0, if s.emoji_picker_open { ink_primary() } else { ink_secondary() })
-                                }
-                                draw_kbd(mut v, "cmp_ret", "Enter", f)
-                                if s.editing_message_id is .Some(_) {
-                                    centered_btn(mut v, "btn_send", t(s.prefs.lang, "modal.save"), .Fixed(74.0), .Fixed(32.0), send_st, send_t, .SubmitDraft)
-                                } else {
-                                    v.row("btn_send", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: send_st }) { mut v =>
-                                        v.on_click(.SubmitDraft)
-                                        draw_icon_send(mut v, "send_ic", 14.0, ui.Color.from_rgb(0x111113, 1.0))
-                                    }
-                                }
-                            }
+                    }
+                }
+            }
+        }
+        v.rect("cmp_fdiv", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
+        v.row("cmp_footer", ui.Box { w: .Fill, h: .Fixed(64.0), align: .Center, style: cmp_footer_st }) { mut v =>
+            if !no_channel {
+                let _ = beam_w
+                v.row("composer", ui.Box { w: .Fill, h: .Fixed(48.0), gap: 8.0, align: .Center, style: composer_st }) { mut v =>
+                    let att_btn_st = v.style(ui.Style {
+                        bg: .Some(ui.Color.clear()),
+                        hover_bg: .Some(bg_hover()),
+                        radius: 8.0,
+                        transition: tr_swift(),
+                    })
+                    v.row("btn_attach", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: att_btn_st }) { mut v =>
+                        v.on_click(.PickAttachment)
+                        draw_icon_plus(mut v, "att_ic", 14.0, ink_secondary())
+                    }
+                    let ph = if is_dm { "${ch_name}" } else { "${t(s.prefs.lang, "chat.write_in")} #${ch_name}" }
+                    v.field("draft_in", ph, s.draft, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: composer_fld }, { move val => Msg.SetDraft { value: move val } })
+                    v.shared("composer-field")
+                    let emo_btn_st = v.style(ui.Style {
+                        bg: .Some(if s.emoji_picker_open && s.emoji_target is .Composer { bg_active() } else { ui.Color.clear() }),
+                        hover_bg: .Some(bg_hover()),
+                        radius: 8.0,
+                        transition: tr_swift(),
+                    })
+                    v.row("btn_emoji", ui.Box { w: .Fixed(30.0), h: .Fixed(30.0), align: .Center, justify: .Center, style: emo_btn_st }) { mut v =>
+                        v.on_click(.OpenComposerEmojiPicker)
+                        draw_icon_smiley(mut v, "emo_ic", 17.0, if s.emoji_picker_open { ink_primary() } else { ink_secondary() })
+                    }
+                    draw_kbd(mut v, "cmp_ret", "Enter", f)
+                    if s.editing_message_id is .Some(_) {
+                        centered_btn(mut v, "btn_send", t(s.prefs.lang, "modal.save"), .Fixed(74.0), .Fixed(32.0), send_st, send_t, .SubmitDraft)
+                    } else {
+                        v.row("btn_send", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: send_st }) { mut v =>
+                            v.on_click(.SubmitDraft)
+                            draw_icon_send(mut v, "send_ic", 14.0, ui.Color.from_rgb(0x111113, 1.0))
                         }
                     }
                 }
@@ -3036,7 +3033,7 @@ priv fn draw_member_card(s: AppState, m: shared.UserInfo, mut v: ui.View<Msg>) {
     let is_speaking = match vstate { .Some(vp) => vp.speaking && !vp.muted, .None => false }
     let in_voice = vstate is .Some(_)
     let card_st = v.style(ui.Style {
-        bg: .Some(if is_speaking { status_online_soft() } else if m.online { bg_card() } else { ui.Color.from_rgb(0x100A0D, 0.55) }),
+        bg: .Some(if is_speaking { status_online_soft() } else if m.online { bg_card() } else { ui.Color.from_rgb(0x161618, 0.85) }),
         radius: 10.0,
         corners: .Squircle,
         border_w: if is_speaking { 1.1 } else { 0.5 },
@@ -3091,7 +3088,7 @@ priv fn draw_member_card(s: AppState, m: shared.UserInfo, mut v: ui.View<Msg>) {
                 } else if is_speaking {
                     "Hablando"
                 } else if in_voice {
-                    "En voz"
+                    t(s.prefs.lang, "members.in_voice")
                 } else if !m.status_text.is_empty() {
                     truncate_short(m.status_text, 18)
                 } else {
@@ -3181,6 +3178,16 @@ priv fn draw_members_drawer(s: AppState, mut v: ui.View<Msg>) {
                         }
                     }
                 }
+            }
+            v.rect("mem_fdiv", ui.Box { w: .Fill, h: .Fixed(0.5), style: div_st })
+            let mem_foot_st = v.style(ui.Style {
+                bg: .Some(ui.Color.from_rgb(0x111113, panel_alpha_scale(s, 0.96))),
+                pad: ui.Insets.xy(16.0, 0.0),
+            })
+            let mem_dot_st = v.style(ui.Style { bg: .Some(status_online()), corners: .Circle })
+            v.row("mem_foot", ui.Box { w: .Fill, h: .Fixed(64.0), gap: 7.0, align: .Center, style: mem_foot_st }) { mut v =>
+                v.rect("mem_fdot", ui.Box { w: .Fixed(6.0), h: .Fixed(6.0), style: mem_dot_st })
+                v.text("mem_ftxt", "${online_cnt} / ${s.members.len()}", cnt_st)
             }
         }
     }
@@ -5919,6 +5926,22 @@ priv fn draw_profile_modal(s: AppState, mut v: ui.View<Msg>) {
                                             v.text("pf_bgt", t(s.prefs.lang, "app.bg_title"), sec_h)
                                             v.text("pf_bgs", t(s.prefs.lang, "app.bg_sub"), sub_st)
                                         }
+                                        let is_sol = is_solid_backdrop(s)
+                                        let sol_st = v.style(ui.Style {
+                                            overlay: true,
+                                            bg: .Some(if is_sol { bg_active() } else { bg_surface() }),
+                                            hover_bg: .Some(bg_active()),
+                                            radius: 8.0,
+                                            border_w: if is_sol { 1.2 } else { 0.6 },
+                                            border: .Some(if is_sol { crimson_bright() } else { border_subtle() }),
+                                            pad: ui.Insets.xy(10.0, 0.0),
+                                            transition: tr_swift(),
+                                        })
+                                        v.row("pf_bgsol", ui.Box { w: .Hug, h: .Fixed(30.0), gap: 6.0, align: .Center, justify: .Center, style: sol_st }) { mut v =>
+                                            v.on_click(.SetBgPreset("solid"))
+                                            v.text("pf_bgsol_t", t(s.prefs.lang, "app.solid_bg"), btn_t)
+                                            if is_sol { draw_icon_check(mut v, "pf_bgsol_ok", 11.5, status_online()) }
+                                        }
                                         v.row("pf_bgup", ui.Box { w: .Hug, h: .Fixed(30.0), gap: 6.0, align: .Center, justify: .Center, style: btn_st }) { mut v =>
                                             v.on_click(.PickAppBackground)
                                             draw_icon_upload(mut v, "pf_bgup_i", 12.5, rose_gold())
@@ -6098,7 +6121,8 @@ priv fn draw_member_profile_card(s: AppState, mut v: ui.View<Msg>) {
     let st_label = if m_banned {
         "Suspendido en esta comunidad"
     } else if vs is .Some(vp) {
-        if vp.speaking && !vp.muted { "Hablando en voz" } else { "En voz" }
+        let _ = vp
+        t(s.prefs.lang, "members.in_voice")
     } else if !m.status_text.is_empty() {
         m.status_text.clone()
     } else {
@@ -6228,10 +6252,10 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
                     fade_exit: true,
                     transition: tr_glide(),
                 })
-                let ws_bg_img = if !s.bg_filtered_tex.is_none() {
+                let ws_bg_img = if is_solid_backdrop(s) {
+                    ui.ImageId.none()
+                } else if !s.bg_filtered_tex.is_none() {
                     s.bg_filtered_tex
-                } else if s.dm_mode && !pack_img(s, "a01_dm_backdrop").is_none() {
-                    pack_img(s, "a01_dm_backdrop")
                 } else {
                     s.img_glow
                 }

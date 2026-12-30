@@ -1483,6 +1483,8 @@ pub fn apply_net_event(mut s: AppState, move ev: NetEvent, cmd_tx: std.sync.Sink
         }
         .AppBackgroundPicked { path } => {
             s.prefs.bg_custom_path = path
+            if s.prefs.panel_opacity >= 98 { s.prefs.panel_opacity = 88 }
+            if s.prefs.bg_scrim_dim >= 85 { s.prefs.bg_scrim_dim = 54 }
             s.bg_source_dirty = true
             s.bg_filter_dirty = true
             s.info_toast = "Fondo personalizado aplicado"
@@ -2699,10 +2701,20 @@ pub fn handle_msg(
             let _ = cmd_tx.try_send(NetCmd.SetMicTest { active: next })
         }
         .SetBgPreset(preset) => {
-            s.prefs.bg_preset = preset
+            s.prefs.bg_preset = preset.clone()
             s.prefs.bg_custom_path = ""
-            s.bg_source_dirty = true
-            s.bg_filter_dirty = true
+            if preset == "solid" {
+                s.prefs.panel_opacity = 100
+                s.prefs.bg_scrim_dim = 90
+                s.bg_filtered_tex = ui.ImageId.none()
+                s.bg_source_dirty = false
+                s.bg_filter_dirty = false
+            } else {
+                if s.prefs.panel_opacity >= 98 { s.prefs.panel_opacity = 88 }
+                if s.prefs.bg_scrim_dim >= 85 { s.prefs.bg_scrim_dim = 54 }
+                s.bg_source_dirty = true
+                s.bg_filter_dirty = true
+            }
             let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
         }
         .PickAppBackground => {
@@ -2747,15 +2759,16 @@ pub fn handle_msg(
             let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
         }
         .ResetAppearance => {
-            s.prefs.bg_preset = "aorta_hero"
+            s.prefs.bg_preset = "solid"
             s.prefs.bg_custom_path = ""
             s.prefs.bg_blur = 0
             s.prefs.bg_contrast = 100
             s.prefs.bg_brightness = 100
             s.prefs.bg_saturation = 100
-            s.prefs.bg_scrim_dim = 54
-            s.prefs.panel_opacity = 88
+            s.prefs.bg_scrim_dim = 90
+            s.prefs.panel_opacity = 100
             s.prefs.show_canopy = false
+            s.bg_filtered_tex = ui.ImageId.none()
             s.bg_source_dirty = true
             s.bg_filter_dirty = true
             let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
