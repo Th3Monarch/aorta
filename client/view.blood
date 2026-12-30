@@ -754,7 +754,7 @@ priv fn draw_fallback_drop(mut v: ui.View<Msg>, key: str, size: f32) {
     }
 }
 
-priv fn draw_vein_mark(mut v: ui.View<Msg>, key: str, size: f32, img: ui.ImageId, radius: f32, shadow: bool) {
+priv fn draw_aorta_mark(mut v: ui.View<Msg>, key: str, size: f32, img: ui.ImageId, radius: f32, shadow: bool) {
     let frame_st = v.style(ui.Style {
         bg: .Some(ui.Color.from_rgb(0x0A0507, 1.0)),
         radius,
@@ -780,7 +780,7 @@ priv fn draw_orbital_mark(mut v: ui.View<Msg>, key: str, size: f32, img: ui.Imag
     v.stack(key, ui.Box { w: .Fixed(outer), h: .Fixed(outer), align: .Center, justify: .Center }) { mut v =>
         draw_orbital_ring(mut v, "${key}_orb", outer)
         v.row("${key}_mid", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-            draw_vein_mark(mut v, "${key}_mk", size, img, radius, shadow)
+            draw_aorta_mark(mut v, "${key}_mk", size, img, radius, shadow)
         }
     }
 }
@@ -1008,7 +1008,7 @@ priv fn truncate_short(s: str, max_len: u64) -> str {
     out
 }
 
-priv fn draw_vein_backdrop_cfg(
+priv fn draw_aorta_backdrop_cfg(
     mut v: ui.View<Msg>,
     key: str,
     img_glow: ui.ImageId,
@@ -1075,8 +1075,8 @@ priv fn draw_vein_backdrop_cfg(
     }
 }
 
-priv fn draw_vein_backdrop(mut v: ui.View<Msg>, key: str, img_glow: ui.ImageId, darken_center: bool) {
-    draw_vein_backdrop_cfg(mut v, key, img_glow, darken_center, 54, false)
+priv fn draw_aorta_backdrop(mut v: ui.View<Msg>, key: str, img_glow: ui.ImageId, darken_center: bool) {
+    draw_aorta_backdrop_cfg(mut v, key, img_glow, darken_center, 54, false)
 }
 
 priv fn mask_bullets(s: str) -> str {
@@ -1223,12 +1223,12 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
     })
 
     v.stack("onb_root", ui.Box { w: .Fill, h: .Fill, style: root }) { mut v =>
-        draw_vein_backdrop(mut v, "onb_atm", s.img_glow, false)
+        draw_aorta_backdrop(mut v, "onb_atm", s.img_glow, false)
         v.col("onb_center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 18.0 }) { mut v =>
             v.col("onb_hero", ui.Box { w: .Fill, align: .Center, gap: 7.0 }) { mut v =>
                 let lg = s.prefs.lang
                 draw_orbital_mark(mut v, "onb_mark", 78.0, s.img_mark, 21.0, true)
-                v.text("onb_title", "VEIN", title)
+                v.text("onb_title", "AORTA", title)
                 v.text("onb_sub", t(lg, "app.subtitle"), sub)
                 v.row("onb_badges", ui.Box { w: .Hug, justify: .Center, gap: 8.0, align: .Center, pad: ui.Insets.xy(0.0, 3.0) }) { mut v =>
                     draw_serum_badge(mut v, "ob_1", "ARGON2ID", crimson_glow_soft(), accent_border(), ui.Color.from_rgb(0xFFD6DC, 1.0), f)
@@ -1278,7 +1278,7 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                         v.text("l_srv", t(lg, "auth.server_url"), lbl)
                         let st_srv = glass_field_style(mut v, f, false, 13.5, s.server_url.is_empty())
                         v.row("bx_srv", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
-                            v.field("in_srv", "http://127.0.0.1:8787 o vein://host/codigo", s.server_url, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_srv }, { move val => Msg.SetServerUrl { value: move val } })
+                            v.field("in_srv", "http://127.0.0.1:8787 o aorta://host/codigo", s.server_url, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_srv }, { move val => Msg.SetServerUrl { value: move val } })
                         }
                     }
                     v.col("f_user", ui.Box { gap: 5.0 }) { mut v =>
@@ -1328,7 +1328,7 @@ priv fn draw_onboarding(s: AppState, mut v: ui.View<Msg>) {
                             v.text("l_inv", t(lg, "auth.invite"), lbl)
                             let st_inv = glass_field_style(mut v, f, false, 13.5, s.join_invite.is_empty())
                             v.row("bx_inv", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
-                                v.field("in_inv", "vein-dev", s.join_invite, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_inv }, { move val => Msg.SetJoinInvite { value: move val } })
+                                v.field("in_inv", "aorta-dev", s.join_invite, ui.FieldSpec { w: .Fill, h: .Fixed(34.0), style: st_inv }, { move val => Msg.SetJoinInvite { value: move val } })
                             }
                         }
                     }
@@ -1710,7 +1710,7 @@ priv fn draw_rail(s: AppState, mut v: ui.View<Msg>) {
                                     v.shared("active-guild")
                                     draw_orbital_mark(mut v, "gm_${g.id}", 34.0, s.img_mark, 11.0, false)
                                 } else {
-                                    draw_vein_mark(mut v, "gm_${g.id}", 40.0, s.img_mark, 16.0, false)
+                                    draw_aorta_mark(mut v, "gm_${g.id}", 40.0, s.img_mark, 16.0, false)
                                 }
                             }
                         } else if !def_emb.is_none() {
@@ -1913,7 +1913,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                                 }
                             }
                         }
-                        let motto_txt = if sb_desc.trim().is_empty() { "Comunidad Vein" } else { truncate_short(sb_desc, 28) }
+                        let motto_txt = if sb_desc.trim().is_empty() { "Comunidad Aorta" } else { truncate_short(sb_desc, 28) }
                         v.text("sb_motto", motto_txt, gmotto_st)
                     }
                     v.row("sb_meta", ui.Box { gap: 6.0, align: .Center, pad: ui.Insets.xy(0.0, 3.0) }) { mut v =>
@@ -1977,7 +1977,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                         v.text("dm_new_h", "NUEVO MENSAJE DIRECTO", sec_st)
                         let peer_cnt: u64 = 0
                         for mem in s.members {
-                            if mem.id == s.me.id || mem.username == "vein" || mem.banned { continue }
+                            if mem.id == s.me.id || mem.username == "aorta" || mem.banned { continue }
                             peer_cnt += 1
                             let row_st = v.style(ui.Style { hover_bg: .Some(bg_hover()), radius: 8.0, pad: ui.Insets.xy(8.0, 0.0) })
                             let mt = v.style(ui.Style { color: .Some(ink_secondary()), font: font_of(f, 13.0, FACE_GEIST_REGULAR, ui.FACE_REGULAR) })
@@ -2185,7 +2185,7 @@ priv fn draw_sidebar(s: AppState, mut v: ui.View<Msg>) {
                     v.row("sb_tel_h", ui.Box { w: .Fill, align: .Center }) { mut v =>
                         v.text("sb_tel_t", if s.ws_connected { "HEARTBEAT · LIVE" } else { "HEARTBEAT · SYNC" }, tel_lbl)
                         v.space()
-                        draw_vein_pulse_ecg(mut v, "sb_ecg", 84.0, 18.0, s.ws_connected)
+                        draw_aorta_pulse_ecg(mut v, "sb_ecg", 84.0, 18.0, s.ws_connected)
                     }
                     v.row("sb_dith_c", ui.Box { w: .Fill, justify: .Center }) { mut v =>
                         draw_dither_horizon(mut v, "sb_dith", 24u64, 4u64, s.fx_tick)
@@ -2881,7 +2881,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
                                 v.text("dm_home_s", "Elige un contacto para abrir un chat privado 1 a 1.", crest_sub)
                                 let avail: u64 = 0
                                 for mem in s.members {
-                                    if mem.id == s.me.id || mem.username == "vein" || mem.banned { continue }
+                                    if mem.id == s.me.id || mem.username == "aorta" || mem.banned { continue }
                                     avail += 1
                                     v.row("dmhc_${mem.id}", ui.Box { w: .Fill, gap: 10.0, align: .Center, style: dm_row_st }) { mut v =>
                                         draw_avatar_decorated(mut v, "dmha_${mem.id}", mem.username, 30.0, f, mem.online, mem.avatar_id, mem.accent_hex, mem.avatar_frame, mem.presence_status, s.loaded_images, s.asset_pack, true, false)
@@ -3166,7 +3166,7 @@ priv fn draw_chat_panel(s: AppState, mut v: ui.View<Msg>) {
 priv fn draw_member_card(s: AppState, m: shared.UserInfo, mut v: ui.View<Msg>) {
     let f = s.fonts_loaded
     let is_self = m.id == s.me.id
-    let is_bot = m.username == "vein"
+    let is_bot = m.username == "aorta"
     let gid = s.active_guild_id
     let am_owner = is_owner_in_active_guild(s)
     let am_mod = is_mod_in_active_guild(s)
@@ -3701,7 +3701,7 @@ priv fn draw_create_and_manage_modals(s: AppState, mut v: ui.View<Msg>) {
                     v.col("cg_f", ui.Box { gap: 5.0 }) { mut v =>
                         v.text("cg_l", "NOMBRE DEL NUEVO SERVIDOR", lbl_st)
                         v.row("cg_bx", ui.Box { w: .Fill, h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
-                            v.field("cg_in", "ej. Laboratorio Vein", s.create_guild_name, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: fld_st }, { move val => Msg.SetCreateGuildName { value: move val } })
+                            v.field("cg_in", "ej. Laboratorio Aorta", s.create_guild_name, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: fld_st }, { move val => Msg.SetCreateGuildName { value: move val } })
                         }
                     }
                     v.row("cg_btns", ui.Box { w: .Fill, gap: 8.0, justify: .End }) { mut v =>
@@ -3838,7 +3838,7 @@ priv fn draw_guild_preview_card(s: AppState, mut v: ui.View<Msg>, key: str, card
     let has_icon = !pack_icon.is_none() || has_up_icon
     let mem_cnt: u64 = 0
     for m in s.members {
-        if !guild_banned_of(s, s.active_guild_id, m.id) && m.username != "vein" { mem_cnt += 1 }
+        if !guild_banned_of(s, s.active_guild_id, m.id) && m.username != "aorta" { mem_cnt += 1 }
     }
 
     let fallback_bn = if !pack_img(s, default_guild_banner_key(s.active_guild_id)).is_none() {
@@ -4182,7 +4182,7 @@ priv fn draw_guild_settings_modal(s: AppState, mut v: ui.View<Msg>) {
                                     v.col("gs_fn", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
                                         v.text("gs_ln", "NOMBRE DEL SERVIDOR", lbl_st)
                                         v.row("gs_bn", ui.Box { w: .Fill, h: .Fixed(36.0), align: .Center, style: field_box }) { mut v =>
-                                            v.field("gs_in", "Vein HQ", s.edit_guild_name, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: f_n }, { move val => Msg.SetEditGuildName { value: move val } })
+                                            v.field("gs_in", "Aorta HQ", s.edit_guild_name, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: f_n }, { move val => Msg.SetEditGuildName { value: move val } })
                                         }
                                     }
                                     v.col("gs_fd", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
@@ -4316,9 +4316,9 @@ priv fn draw_guild_settings_modal(s: AppState, mut v: ui.View<Msg>) {
                             v.col("gs_tg_card", ui.Box { w: .Fill, gap: 12.0, style: card_st }) { mut v =>
                                 v.text("gs_tgh", "Identidad y etiqueta corta", sec_h)
                                 v.text("gs_tgs", "Muestra una insignia de 2 a 4 letras o números junto al nombre del servidor.", sub_st)
-                                v.text("gs_tgl", "ETIQUETA (EJ. VEIN, HQ, DEV)", lbl_st)
+                                v.text("gs_tgl", "ETIQUETA (EJ. AORT, HQ, DEV)", lbl_st)
                                 v.row("gs_tgb", ui.Box { w: .Fixed(200.0), h: .Fixed(38.0), align: .Center, style: field_box }) { mut v =>
-                                    v.field("gs_tgi", "VEIN", s.edit_guild_tag, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: f_tg }, { move val => Msg.SetEditGuildTag { value: move val } })
+                                    v.field("gs_tgi", "AORT", s.edit_guild_tag, ui.FieldSpec { w: .Fill, h: .Fixed(32.0), style: f_tg }, { move val => Msg.SetEditGuildTag { value: move val } })
                                 }
                                 v.text("gs_tgc", "COLOR DE ETIQUETA (#RRGGBB)", lbl_st)
                                 v.row("gs_tsw", ui.Box { w: .Fill, gap: 6.0, align: .Center }) { mut v =>
@@ -4336,7 +4336,7 @@ priv fn draw_guild_settings_modal(s: AppState, mut v: ui.View<Msg>) {
                                 v.row("gs_tgpv", ui.Box { gap: 8.0, align: .Center }) { mut v =>
                                     v.text("gs_tgpvl", "Vista previa:", sub_st)
                                     v.text("gs_tgpvn", s.edit_guild_name, val_st)
-                                    draw_guild_tag_pill(mut v, "gs_tgpvp", if s.edit_guild_tag.trim().is_empty() { "VEIN" } else { s.edit_guild_tag }, s.edit_guild_tag_hex, f, true)
+                                    draw_guild_tag_pill(mut v, "gs_tgpvp", if s.edit_guild_tag.trim().is_empty() { "AORT" } else { s.edit_guild_tag }, s.edit_guild_tag_hex, f, true)
                                 }
                             }
                             v.row("gs_tg_ok", ui.Box { w: .Fill, justify: .End }) { mut v =>
@@ -4349,7 +4349,7 @@ priv fn draw_guild_settings_modal(s: AppState, mut v: ui.View<Msg>) {
                         v.scroll("gs_mscroll", ui.Box { w: .Fill, h: .Fill, style: gs_scroll_st }) { mut v =>
                             v.col("gs_mlist", ui.Box { w: .Fill, gap: 8.0, style: body_pad }) { mut v =>
                                 for m in s.members {
-                                    if m.username == "vein" { continue }
+                                    if m.username == "aorta" { continue }
                                     let mb = guild_banned_of(s, gid, m.id)
                                     if mb { continue }
                                     let mr = guild_role_of(s, gid, m.id)
@@ -4485,7 +4485,7 @@ priv fn draw_guild_settings_modal(s: AppState, mut v: ui.View<Msg>) {
                                     centered_btn(mut v, "gs_alu_0", "Todos", .Hug, .Fixed(22.0), au_st, btn_t, .SetAuditFilterActor(0))
                                     let shown: u64 = 0
                                     for m in s.members {
-                                        if m.username == "vein" || shown >= 4 { continue }
+                                        if m.username == "aorta" || shown >= 4 { continue }
                                         shown += 1
                                         let sel = s.audit_filter_actor_id == m.id
                                         let mst = v.style(ui.Style { overlay: true, bg: .Some(if sel { bg_active() } else { bg_surface() }), radius: 6.0, border_w: 0.6, border: .Some(if sel { rose_gold() } else { white_line(0.16) }), pad: ui.Insets.xy(8.0, 3.0) })
@@ -6352,7 +6352,7 @@ priv fn draw_member_profile_card(s: AppState, mut v: ui.View<Msg>) {
             )
             let _ = close_t
             v.row("mc_btns", ui.Box { w: .Fill, gap: 8.0, align: .Center, style: btn_row_pad }) { mut v =>
-                if m.id != s.me.id && m.username != "vein" && !m.banned {
+                if m.id != s.me.id && m.username != "aorta" && !m.banned {
                     v.row("mc_dm", ui.Box { w: .Fill, h: .Fixed(34.0), gap: 7.0, align: .Center, justify: .Center, style: cta_st }) { mut v =>
                         v.on_click(.OpenDm(m.id))
                         draw_icon_dm(mut v, "mc_dm_i", 14.0, ui.Color.from_rgb(0xFFFFFF, 1.0))
@@ -6413,7 +6413,7 @@ pub fn draw(s: AppState, mut v: ui.View<Msg>) {
                     s.img_glow
                 }
                 v.stack("ws_root", ui.Box { w: .Fill, h: .Fill, style: ws_st }) { mut v =>
-                    draw_vein_backdrop_cfg(mut v, "ws_atm", ws_bg_img, true, s.prefs.bg_scrim_dim, s.prefs.show_canopy)
+                    draw_aorta_backdrop_cfg(mut v, "ws_atm", ws_bg_img, true, s.prefs.bg_scrim_dim, s.prefs.show_canopy)
                     v.row("ws_panels", ui.Box { w: .Fill, h: .Fill }) { mut v =>
                         draw_rail(s, mut v)
                         draw_sidebar(s, mut v)

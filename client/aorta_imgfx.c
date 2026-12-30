@@ -70,7 +70,7 @@ static void box_blur_v(const uint8_t *src, uint8_t *dst, int32_t w, int32_t h, i
     }
 }
 
-int32_t vein_imgfx_process(
+int32_t aorta_imgfx_process(
     const uint8_t *src,
     uint8_t *dst,
     int32_t w,

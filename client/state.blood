@@ -86,7 +86,7 @@ pub struct AppState {
     pub join_username: str = "",
     pub join_password: str = "",
     pub show_password: bool = false,
-    pub join_invite: str = "vein-dev",
+    pub join_invite: str = "aorta-dev",
     pub join_error: str = "",
     pub join_busy: bool = false,
 
@@ -2747,7 +2747,7 @@ pub fn handle_msg(
             let _ = cmd_tx.try_send(NetCmd.SavePrefs { prefs: s.prefs.clone() })
         }
         .ResetAppearance => {
-            s.prefs.bg_preset = "vein_hero"
+            s.prefs.bg_preset = "aorta_hero"
             s.prefs.bg_custom_path = ""
             s.prefs.bg_blur = 0
             s.prefs.bg_contrast = 100

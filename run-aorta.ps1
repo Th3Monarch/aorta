@@ -4,8 +4,8 @@ param(
     [switch]$Client,
     [int]$Port = 8787,
     [string]$HostAddr = "127.0.0.1",
-    [string]$Invite = "vein-dev",
-    [string]$Db = "vein.db",
+    [string]$Invite = "aorta-dev",
+    [string]$Db = "aorta.db",
     [string]$UploadsDir = "uploads"
 )
 
@@ -17,8 +17,8 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\Blood\bin;C:\Program Files\LLVM\bin;" + 
 $env:VCToolsInstallDir = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\'
 $env:INCLUDE = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\include;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\ucrt;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared'
 
-$srvExe = Join-Path $root "vein-server.exe"
-$cliExe = Join-Path $root "vein.exe"
+$srvExe = Join-Path $root "aorta-server.exe"
+$cliExe = Join-Path $root "aorta.exe"
 
 if ($Build -or (-not (Test-Path $srvExe)) -or (-not (Test-Path $cliExe))) {
     blood build server.main -o $srvExe
@@ -28,11 +28,11 @@ if ($Build -or (-not (Test-Path $srvExe)) -or (-not (Test-Path $cliExe))) {
     if ($Build -and (-not $Server) -and (-not $Client)) { exit 0 }
 }
 
-$env:VEIN_HOST = $HostAddr
-$env:VEIN_PORT = "$Port"
-$env:VEIN_INVITE = $Invite
-$env:VEIN_DB = $Db
-$env:VEIN_UPLOADS_DIR = $UploadsDir
+$env:AORTA_HOST = $HostAddr
+$env:AORTA_PORT = "$Port"
+$env:AORTA_INVITE = $Invite
+$env:AORTA_DB = $Db
+$env:AORTA_UPLOADS_DIR = $UploadsDir
 
 if ($Server -and (-not $Client)) {
     & $srvExe

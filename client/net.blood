@@ -12,20 +12,20 @@ pub struct SavedSession {
 pub fn config_dir_path() -> str needs { std.sys.Env } {
     if std.path.host_flavor() is .Windows {
         match std.sys.Env.var("APPDATA") {
-            .Some(dir) if !dir.trim().is_empty() => return std.path.join(dir, "Vein")
+            .Some(dir) if !dir.trim().is_empty() => return std.path.join(dir, "Aorta")
             _ => return "."
         }
     }
     if std.os.macos() {
         match std.sys.Env.var("HOME") {
-            .Some(home) if !home.trim().is_empty() => return std.path.join(std.path.join(home, "Library/Application Support"), "Vein")
+            .Some(home) if !home.trim().is_empty() => return std.path.join(std.path.join(home, "Library/Application Support"), "Aorta")
             _ => return "."
         }
     }
     match std.sys.Env.var("XDG_CONFIG_HOME") {
-        .Some(xdg) if !xdg.trim().is_empty() => std.path.join(xdg, "vein")
+        .Some(xdg) if !xdg.trim().is_empty() => std.path.join(xdg, "aorta")
         _ => match std.sys.Env.var("HOME") {
-            .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, ".config"), "vein")
+            .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, ".config"), "aorta")
             _ => "."
         }
     }
@@ -33,12 +33,12 @@ pub fn config_dir_path() -> str needs { std.sys.Env } {
 
 pub fn session_file_path() -> str needs { std.sys.Env } {
     let dir = config_dir_path()
-    if dir == "." { "vein-session.json" } else { std.path.join(dir, "session.json") }
+    if dir == "." { "aorta-session.json" } else { std.path.join(dir, "session.json") }
 }
 
 pub fn prefs_file_path() -> str needs { std.sys.Env } {
     let dir = config_dir_path()
-    if dir == "." { "vein-prefs.json" } else { std.path.join(dir, "prefs.json") }
+    if dir == "." { "aorta-prefs.json" } else { std.path.join(dir, "prefs.json") }
 }
 
 @derive(std.Json, std.Eq, std.Show)
@@ -49,7 +49,7 @@ pub struct UserPrefs {
     pub audio_in_gain: i32 = 100,
     pub audio_out_vol: i32 = 100,
     pub audio_vad_thresh: i32 = 5,
-    pub bg_preset: str = "vein_hero",
+    pub bg_preset: str = "aorta_hero",
     pub bg_custom_path: str = "",
     pub bg_blur: i32 = 0,
     pub bg_contrast: i32 = 100,
@@ -75,16 +75,16 @@ pub fn save_prefs(path: str, prefs: UserPrefs) needs { std.sys.Fs } {
     let _ = try { std.sys.write_text(path, encoded)? } catch { _ => () }
 }
 
-pub fn enum_audio_devices() -> (Vec<str>, Vec<str>) needs { VeinAudioSys } {
+pub fn enum_audio_devices() -> (Vec<str>, Vec<str>) needs { AortaAudioSys } {
     let ins: Vec<str> = []
     let outs: Vec<str> = []
     let buf = std.bytes.Bytes.with_capacity(256)
     for _ in 0..256 { buf.push_byte(0u8) }
 
-    let ic = VeinAudioSys.input_count()
+    let ic = AortaAudioSys.input_count()
     let imax = if ic > 16 { 16 } else if ic < 0 { 0 } else { ic }
     for i in 0..imax {
-        let n = VeinAudioSys.input_name(i, mut buf.slice_mut(0, 256), 256)
+        let n = AortaAudioSys.input_name(i, mut buf.slice_mut(0, 256), 256)
         if n > 0 {
             let tmp = std.bytes.Bytes.with_capacity(n.to_u64())
             let bv = buf.view_of()
@@ -95,10 +95,10 @@ pub fn enum_audio_devices() -> (Vec<str>, Vec<str>) needs { VeinAudioSys } {
         }
     }
 
-    let oc = VeinAudioSys.output_count()
+    let oc = AortaAudioSys.output_count()
     let omax = if oc > 16 { 16 } else if oc < 0 { 0 } else { oc }
     for i in 0..omax {
-        let n = VeinAudioSys.output_name(i, mut buf.slice_mut(0, 256), 256)
+        let n = AortaAudioSys.output_name(i, mut buf.slice_mut(0, 256), 256)
         if n > 0 {
             let tmp = std.bytes.Bytes.with_capacity(n.to_u64())
             let bv = buf.view_of()
@@ -114,12 +114,12 @@ pub fn enum_audio_devices() -> (Vec<str>, Vec<str>) needs { VeinAudioSys } {
 pub fn downloads_dir_path() -> str needs { std.sys.Env } {
     if std.path.host_flavor() is .Windows {
         return match std.sys.Env.var("USERPROFILE") {
-            .Some(dir) if !dir.trim().is_empty() => std.path.join(std.path.join(dir, "Downloads"), "Vein")
+            .Some(dir) if !dir.trim().is_empty() => std.path.join(std.path.join(dir, "Downloads"), "Aorta")
             _ => "downloads"
         }
     }
     match std.sys.Env.var("HOME") {
-        .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, "Downloads"), "Vein")
+        .Some(home) if !home.trim().is_empty() => std.path.join(std.path.join(home, "Downloads"), "Aorta")
         _ => "downloads"
     }
 }
@@ -442,7 +442,7 @@ priv fn handle_net_cmd(
     mut mic_test_active: bool,
     mut vad_thresh: i32,
     ev_tx: std.sync.Sink<NetEvent>,
-) -> bool needs { http.Client, std.sys.Fs, std.sys.Process, VeinAudioSys } {
+) -> bool needs { http.Client, std.sys.Fs, std.sys.Process, AortaAudioSys } {
     match move cmd {
         .SetSessionPath { path } => {
             sess_path = path
@@ -462,19 +462,19 @@ priv fn handle_net_cmd(
         }
         .ApplyAudioConfig { in_dev, out_dev, in_gain, out_vol, vad_thresh: vt } => {
             vad_thresh = if vt < 1 { 1 } else if vt > 40 { 40 } else { vt }
-            VeinAudioSys.set_config(in_gain, out_vol, vad_thresh, if mic_test_active { 1 } else { 0 })
-            let _ = VeinAudioSys.set_devices(in_dev, out_dev)
+            AortaAudioSys.set_config(in_gain, out_vol, vad_thresh, if mic_test_active { 1 } else { 0 })
+            let _ = AortaAudioSys.set_devices(in_dev, out_dev)
         }
         .SetMicTest { active } => {
             if active {
-                let mode = VeinAudioSys.start_test()
+                let mode = AortaAudioSys.start_test()
                 mic_test_active = mode > 0
                 let _ = ev_tx.try_send(NetEvent.MicTestState { active: mic_test_active, audio_mode: mode })
                 if mode == 0 {
                     let _ = ev_tx.try_send(NetEvent.ToastError { message: "No se encontró dispositivo de audio local para probar" })
                 }
             } else {
-                VeinAudioSys.stop_test()
+                AortaAudioSys.stop_test()
                 mic_test_active = false
                 let _ = ev_tx.try_send(NetEvent.MicTestState { active: false, audio_mode: 0 })
             }
@@ -1177,9 +1177,9 @@ priv fn handle_net_cmd(
                 true
             } catch { _ => false }
             if ok {
-                let mode = VeinAudioSys.start()
-                VeinAudioSys.set_mute(if voice_muted { 1 } else { 0 })
-                VeinAudioSys.set_deafen(if voice_deafened { 1 } else { 0 })
+                let mode = AortaAudioSys.start()
+                AortaAudioSys.set_mute(if voice_muted { 1 } else { 0 })
+                AortaAudioSys.set_deafen(if voice_deafened { 1 } else { 0 })
                 voice_ch_id = channel_id
                 voice_dirty = true
                 let _ = ev_tx.try_send(NetEvent.VoiceJoined { channel_id, audio_mode: mode })
@@ -1194,7 +1194,7 @@ priv fn handle_net_cmd(
         }
         .LeaveVoice => {
             if voice_ch_id > 0 {
-                VeinAudioSys.stop()
+                AortaAudioSys.stop()
                 if !token.is_empty() && !base.is_empty() {
                     let url = "${base}/api/voice/leave"
                     let req = http.ClientRequest.post(url)
@@ -1209,17 +1209,17 @@ priv fn handle_net_cmd(
         }
         .SetVoiceMute { muted } => {
             voice_muted = muted
-            VeinAudioSys.set_mute(if muted { 1 } else { 0 })
+            AortaAudioSys.set_mute(if muted { 1 } else { 0 })
             voice_dirty = true
         }
         .SetVoiceDeafen { deafened } => {
             voice_deafened = deafened
-            VeinAudioSys.set_deafen(if deafened { 1 } else { 0 })
+            AortaAudioSys.set_deafen(if deafened { 1 } else { 0 })
             voice_dirty = true
         }
         .SignOut => {
             if voice_ch_id > 0 {
-                VeinAudioSys.stop()
+                AortaAudioSys.stop()
                 voice_ch_id = 0
                 let _ = ev_tx.try_send(NetEvent.VoiceLeft)
             }
@@ -1238,11 +1238,11 @@ priv fn handle_net_cmd(
         }
         .Shutdown => {
             if mic_test_active {
-                VeinAudioSys.stop_test()
+                AortaAudioSys.stop_test()
                 mic_test_active = false
             }
             if voice_ch_id > 0 {
-                VeinAudioSys.stop()
+                AortaAudioSys.stop()
                 voice_ch_id = 0
             }
             return true
@@ -1262,10 +1262,10 @@ priv fn read_u64_le(b: [u8], off: u64) -> u64 {
 pub fn run_net_worker(
     cmd_rx: std.sync.Channel<NetCmd>,
     ev_tx: std.sync.Sink<NetEvent>,
-) needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, http.HostLookup, VeinAudioSys } {
+) needs { std.sys.Fs, std.sys.Process, std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, http.HostLookup, AortaAudioSys } {
     provide { http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }) } {
-        let sess_path = "vein-session.json"
-        let prefs_path = "vein-prefs.json"
+        let sess_path = "aorta-session.json"
+        let prefs_path = "aorta-prefs.json"
         let dl_dir = "downloads"
         let base = ""
         let token = ""
@@ -1317,7 +1317,7 @@ pub fn run_net_worker(
                 let now_lvl = std.sys.Clock.now()
                 if now_lvl >= last_lvl_ns + 75_000_000 {
                     last_lvl_ns = now_lvl
-                    let lvl_now = VeinAudioSys.speaking_level()
+                    let lvl_now = AortaAudioSys.speaking_level()
                     let _ = ev_tx.try_send(NetEvent.AudioLevel { level: lvl_now })
                 }
             }
@@ -1358,7 +1358,7 @@ pub fn run_net_worker(
                             let now_v = std.sys.Clock.now()
                             if now_v >= last_speak_ns + 120_000_000 {
                                 last_speak_ns = now_v
-                                let lvl = VeinAudioSys.speaking_level()
+                                let lvl = AortaAudioSys.speaking_level()
                                 let now_sp = !voice_muted && lvl >= vad_thresh
                                 if now_sp != local_speaking {
                                     local_speaking = now_sp
@@ -1377,7 +1377,7 @@ pub fn run_net_worker(
                                 let _ = try { conn.send_text(ctrl, now_v + 25_000_000)?; true } catch { _ => false }
                             }
                             for _ in 0..4 {
-                                let got = VeinAudioSys.poll_mic(mut mic_buf.slice_mut(0, 640), 640)
+                                let got = AortaAudioSys.poll_mic(mut mic_buf.slice_mut(0, 640), 640)
                                 if got < 640 { break }
                                 let pkt = std.bytes.Bytes.with_capacity(644)
                                 pkt.push_u32_le(voice_ch_id.to_u64().to_u32())
@@ -1402,7 +1402,7 @@ pub fn run_net_worker(
                                     let ch_id = read_u32_le(bv, 8).to_u64().to_i64()
                                     if ch_id == voice_ch_id {
                                         let pcm = bv[12..bv.len()]
-                                        let _ = VeinAudioSys.push_remote(peer_id, pcm, pcm.len().to_i32())
+                                        let _ = AortaAudioSys.push_remote(peer_id, pcm, pcm.len().to_i32())
                                     }
                                 }
                                 did_work = true
@@ -1441,10 +1441,10 @@ pub fn run_net_worker(
         }
 
         if mic_test_active {
-            VeinAudioSys.stop_test()
+            AortaAudioSys.stop_test()
         }
         if voice_ch_id > 0 {
-            VeinAudioSys.stop()
+            AortaAudioSys.stop()
         }
         match move ws_opt {
             .Some(c) => c.abort()

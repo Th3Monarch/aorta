@@ -20,7 +20,7 @@ pub fn mono_font(custom: bool, pt: f32, bold: bool) -> ui.Font {
     ui.Font.sized(pt, if custom { custom_face } else { ui.FACE_TABULAR_MONO })
 }
 
-pub fn load_vein_fonts(mut win: ui.Window, dir: str) -> bool needs { ui.WindowHost } {
+pub fn load_aorta_fonts(mut win: ui.Window, dir: str) -> bool needs { ui.WindowHost } {
     let ok_reg = win.font(FACE_GEIST_REGULAR, "${dir}/geist-regular.ttf", 0u8)
     let ok_med = win.font(FACE_GEIST_MEDIUM, "${dir}/geist-medium.ttf", 1u8)
     let ok_semi = win.font(FACE_GEIST_SEMIBOLD, "${dir}/geist-half.ttf", 2u8)
@@ -40,7 +40,7 @@ pub fn load_png_asset(mut win: ui.Window, path: str) -> ui.ImageId needs { std.s
 }
 
 pub const BG_PRESET_KEYS: [str; 7] = [
-    "vein_hero",
+    "aorta_hero",
     "obsidian_silk",
     "crimson_velvet",
     "midnight_cathedral",
@@ -50,7 +50,7 @@ pub const BG_PRESET_KEYS: [str; 7] = [
 ]
 
 pub const BG_PRESET_LABELS: [str; 7] = [
-    "Vein Obsidiana",
+    "Aorta Obsidiana",
     "Seda Obsidiana",
     "Terciopelo Carmesí",
     "Catedral Nocturna",
@@ -60,7 +60,7 @@ pub const BG_PRESET_LABELS: [str; 7] = [
 ]
 
 pub const BG_PRESET_FILES: [str; 7] = [
-    "bg_vein_hero.png",
+    "bg_aorta_hero.png",
     "bg_obsidian_silk.png",
     "bg_crimson_velvet.png",
     "bg_midnight_cathedral.png",
@@ -121,7 +121,7 @@ pub fn decode_rgba_from_file(path: str) -> Option<(Vec<u8>, u64, u64)> needs { s
     .Some((out, nw, nh))
 }
 
-pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.Fs, ui.WindowHost, VeinImgFxSys } {
+pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.Fs, ui.WindowHost, AortaImgFxSys } {
     if s.bg_source_dirty {
         s.bg_source_dirty = false
         let flavor = std.path.host_flavor()
@@ -157,7 +157,7 @@ pub fn rebuild_filtered_backdrop(host_id: u64, mut s: AppState) needs { std.sys.
         let total = s.bg_raw_w * s.bg_raw_h * 4
         let dst = std.bytes.Bytes.with_capacity(total)
         for _ in 0..total { dst.push_byte(255u8) }
-        let ok = VeinImgFxSys.process(
+        let ok = AortaImgFxSys.process(
             s.bg_raw_pixels.view_of(),
             mut dst.slice_mut(0, total),
             s.bg_raw_w.to_i32(),
@@ -219,7 +219,7 @@ pub const PACK_ASSET_KEYS: [str; 32] = [
     "a32_empty_audit",
 ]
 
-pub fn load_vein_asset_pack(mut win: ui.Window, pack_dir: str) -> Map<str, ui.ImageId> needs { std.sys.Fs, ui.WindowHost } {
+pub fn load_aorta_asset_pack(mut win: ui.Window, pack_dir: str) -> Map<str, ui.ImageId> needs { std.sys.Fs, ui.WindowHost } {
     let out: Map<str, ui.ImageId> = Map.new()
     let flavor = std.path.host_flavor()
     for i in 0..PACK_ASSET_KEYS.len() {
@@ -233,7 +233,7 @@ pub fn load_vein_asset_pack(mut win: ui.Window, pack_dir: str) -> Map<str, ui.Im
     out
 }
 
-pub fn release_vein_asset_pack(mut win: ui.Window, pack: Map<str, ui.ImageId>) needs { ui.WindowHost } {
+pub fn release_aorta_asset_pack(mut win: ui.Window, pack: Map<str, ui.ImageId>) needs { ui.WindowHost } {
     let keys: Vec<str> = pack.keys()
     for k in keys {
         if pack.lookup(k) is .Some(id) {
@@ -245,7 +245,7 @@ pub fn release_vein_asset_pack(mut win: ui.Window, pack: Map<str, ui.ImageId>) n
 // Quadratic white alpha for linear-RGB blending (matches Bloodify's hairline formula).
 pub fn white_line(a: f32) -> ui.Color { ui.Color.from_rgb(0xFFFFFF, a * a) }
 
-// Warm Obsidian-Blood tonal ladder (SerumUI CrimsonNocturne + Vein luxury accents).
+// Warm Obsidian-Blood tonal ladder (SerumUI CrimsonNocturne + Aorta luxury accents).
 pub fn bg_rail() -> ui.Color { ui.Color.from_rgb(0x070406, 1.0) }
 pub fn bg_sidebar() -> ui.Color { ui.Color.from_rgb(0x0C070A, 1.0) }
 pub fn bg_void() -> ui.Color { ui.Color.from_rgb(0x080507, 1.0) }

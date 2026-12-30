@@ -1,8 +1,8 @@
-# Vein production reverse proxy (HTTPS + WSS via Caddy)
+# Aorta production reverse proxy (HTTPS + WSS via Caddy)
 # Replace chat.example.com with your domain and run:
-#   VEIN_HOST=127.0.0.1 VEIN_PORT=8787 VEIN_INVITE=change-me ./vein-server
+#   AORTA_HOST=127.0.0.1 AORTA_PORT=8787 AORTA_INVITE=change-me ./aorta-server
 # For LAN-only without TLS:
-#   VEIN_HOST=0.0.0.0 VEIN_PORT=8787 VEIN_INVITE=change-me ./vein-server
+#   AORTA_HOST=0.0.0.0 AORTA_PORT=8787 AORTA_INVITE=change-me ./aorta-server
 
 chat.example.com {
     request_body {

@@ -54,7 +54,7 @@ pub fn t(lang: str, key: str) -> str {
     if key == "sb.text_channels" { return pick5(lang, "CANALES DE TEXTO", "TEXT CHANNELS", "CANAIS DE TEXTO", "SALONS TEXTUELS", "TEXTKANÄLE") }
     if key == "sb.voice_channels" { return pick5(lang, "CANALES DE VOZ", "VOICE CHANNELS", "CANAIS DE VOZ", "SALONS VOCAUX", "SPRACHKANÄLE") }
     if key == "sb.voice_connected" { return pick5(lang, "VOZ CONECTADA · HEARTBEAT", "VOICE CONNECTED · HEARTBEAT", "VOZ CONECTADA · HEARTBEAT", "VOCAL CONNECTÉ · HEARTBEAT", "SPRACHE VERBUNDEN · HEARTBEAT") }
-    if key == "sb.community_default" { return pick5(lang, "Comunidad Vein", "Vein Community", "Comunidade Vein", "Communauté Vein", "Vein-Community") }
+    if key == "sb.community_default" { return pick5(lang, "Comunidad Aorta", "Aorta Community", "Comunidade Aorta", "Communauté Aorta", "Aorta-Community") }
     if key == "sb.edit_profiles" { return pick5(lang, "Editar perfiles", "Edit profiles", "Editar perfis", "Modifier les profils", "Profile bearbeiten") }
 
     // Chat & Members

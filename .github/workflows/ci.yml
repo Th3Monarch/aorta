@@ -1,4 +1,4 @@
-name: Vein Cross-Platform CI
+name: Aorta Cross-Platform CI
 
 on:
   push:
@@ -79,13 +79,13 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist
-          blood build --release server.main -o dist/vein-server
-          blood build --release client.main -o dist/vein
+          blood build --release server.main -o dist/aorta-server
+          blood build --release client.main -o dist/aorta
 
       - name: Build release server & client (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          blood build --release server.main -o dist/vein-server.exe
-          blood build --release client.main -o dist/vein.exe
+          blood build --release server.main -o dist/aorta-server.exe
+          blood build --release client.main -o dist/aorta.exe

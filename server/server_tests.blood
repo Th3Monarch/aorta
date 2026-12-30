@@ -45,7 +45,7 @@ test "schema migration, auth roles, logout, mod delete, and ban lifecycle" {
         assert bob.role == "member"
 
         // Seeded bot has empty password_hash so login must fail.
-        let bot_login = login_user("vein", "anything-123", "tok-bot", 1_700_000_000_210)?
+        let bot_login = login_user("aorta", "anything-123", "tok-bot", 1_700_000_000_210)?
         assert bot_login is .InvalidCredentials
 
         let bad_pw = login_user("alice", "wrong-pass", "tok-bad", 1_700_000_000_220)?
@@ -56,7 +56,7 @@ test "schema migration, auth roles, logout, mod delete, and ban lifecycle" {
 
         let .Some(me) = auth_user("tok-alice")? else { assert false; return }
         assert me.role == "owner"
-        let snap = load_bootstrap(me, [alice.user_id], [], "vein-test")?
+        let snap = load_bootstrap(me, [alice.user_id], [], "aorta-test")?
         let ch_id = snap.channels[0].id
         let (msg, created_m1) = create_message(ch_id, alice.user_id, "hello **world**", 0, [], "", 1_700_000_000_300)?
         assert created_m1
@@ -89,7 +89,7 @@ test "schema migration, auth roles, logout, mod delete, and ban lifecycle" {
         assert dm_msg.channel_id == dm_a.id
 
         // Unread + mark read.
-        assert load_bootstrap(shared.UserInfo { id: bob.user_id, username: "bob" }, [], [], "vein-test")?.channels.len() >= 4
+        assert load_bootstrap(shared.UserInfo { id: bob.user_id, username: "bob" }, [], [], "aorta-test")?.channels.len() >= 4
         mark_channel_read(bob.user_id, dm_a.id, dm_msg.id)?
 
         // Guild & channel update/delete (last remaining protected).
@@ -149,7 +149,7 @@ test "http api enforces register, login, logout, role, ban, and rate limits" {
             }
         }
 
-        provide { VeinExchange(ctx) } {
+        provide { AortaExchange(ctx) } {
             let srv = http.TestServer.new()?
 
             assert srv.get("/api/health").status == 200
@@ -392,8 +392,8 @@ test "servers create voice channel, leave_guild rules, and dm rejects bot/banned
         assert (leave_guild(g2.guild.id, bob.user_id)?) is .Ok
         assert (leave_guild(g1, bob.user_id)?) is .LastGuild
 
-        // DM rejects seeded bot ('vein', id=1) and banned users.
-        let bot_row = sql"SELECT id FROM users WHERE username = 'vein'".query_one<IdRow>()?
+        // DM rejects seeded bot ('aorta', id=1) and banned users.
+        let bot_row = sql"SELECT id FROM users WHERE username = 'aorta'".query_one<IdRow>()?
         assert (open_or_create_dm(alice.user_id, bot_row.id)?) is .None
         let _ = set_user_banned(bob.user_id, true, false)?
         assert (open_or_create_dm(alice.user_id, bob.user_id)?) is .None
@@ -469,20 +469,20 @@ test "guild customization, upload access, roles, invites, audit logs, and automo
             banner_id: "gbn1",
             banner_hex: "#7A112E",
             accent_hex: "#E0122F",
-            tag: "VEIN",
+            tag: "AORT",
             tag_hex: "#E8B4A0",
             automod_words: "spam,estafa",
             verification_level: "high",
             update_customization: true,
         })? else { assert false; return }
-        assert ug.tag == "VEIN" && ug.description == "Comunidad oficial" && ug.verification_level == "high"
+        assert ug.tag == "AORT" && ug.description == "Comunidad oficial" && ug.verification_level == "high"
         assert can_access_upload("gico1", member.user_id)?
         assert can_access_upload("gbn1", member.user_id)?
         assert guild_automod_words(gid)? == "spam,estafa"
 
         // Simple rename preserves existing customization.
         let .Some(rg) = update_guild_settings(gid, shared.UpdateGuildRequest { name: "Santuario Y" })? else { assert false; return }
-        assert rg.name == "Santuario Y" && rg.tag == "VEIN"
+        assert rg.name == "Santuario Y" && rg.tag == "AORT"
 
         // Custom roles CRUD & assignment.
         let .Some(role) = create_guild_role(gid, "VIP", "#34D399", false)? else { assert false; return }

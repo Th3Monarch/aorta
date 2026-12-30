@@ -26,7 +26,7 @@ test "server event json round-trips" {
         channel_id: 2,
         author_id: 1,
         author_name: "ada",
-        body: "Hello **Vein**",
+        body: "Hello **Aorta**",
         created_at_ms: 1700000000000,
         edited: true,
         reactions: [ReactionSummary { emoji: "🔥", count: 3, reacted_by_me: true }],
@@ -120,11 +120,11 @@ test "hito 3 accent validation, filename sanitization, and attachment round-trip
     assert p2.accent_hex == "#E8B4A0" && p2.avatar_id == "abc123"
 }
 
-test "parse_invite_bundle supports hash, query, vein://, and pipe formats" {
+test "parse_invite_bundle supports hash, query, aorta://, and pipe formats" {
     assert parse_invite_bundle("https://chat.example.com#abc123") == .Some(("https://chat.example.com", "abc123"))
-    assert parse_invite_bundle("http://127.0.0.1:8787?invite=vein-dev&x=1") == .Some(("http://127.0.0.1:8787", "vein-dev"))
-    assert parse_invite_bundle("vein://chat.example.com/room42") == .Some(("https://chat.example.com", "room42"))
-    assert parse_invite_bundle("vein://127.0.0.1:8787/dev") == .Some(("http://127.0.0.1:8787", "dev"))
+    assert parse_invite_bundle("http://127.0.0.1:8787?invite=aorta-dev&x=1") == .Some(("http://127.0.0.1:8787", "aorta-dev"))
+    assert parse_invite_bundle("aorta://chat.example.com/room42") == .Some(("https://chat.example.com", "room42"))
+    assert parse_invite_bundle("aorta://127.0.0.1:8787/dev") == .Some(("http://127.0.0.1:8787", "dev"))
     assert parse_invite_bundle("chat.example.com|k99") == .Some(("http://chat.example.com", "k99"))
     assert parse_invite_bundle("just-a-code") is .None
 }
@@ -161,8 +161,8 @@ test "profile customization validators, badges, and DTO defaults" {
 }
 
 test "guild customization validators, tag, automod, and legacy DTO defaults" {
-    assert (validate_guild_description("  Santuario Vein  ") catch { BadInput { .. } => "err" }) == "Santuario Vein"
-    assert (validate_guild_tag("vein") catch { BadInput { .. } => "err" }) == "VEIN"
+    assert (validate_guild_description("  Santuario Aorta  ") catch { BadInput { .. } => "err" }) == "Santuario Aorta"
+    assert (validate_guild_tag("aort") catch { BadInput { .. } => "err" }) == "AORT"
     assert (validate_guild_tag("") catch { BadInput { .. } => "err" }) == ""
     let bad_tag_short = try { let _ = validate_guild_tag("A")?; true } catch { BadInput { .. } => false }
     assert !bad_tag_short
@@ -176,7 +176,7 @@ test "guild customization validators, tag, automod, and legacy DTO defaults" {
     assert automod_matched_word("spam,scam", "Esto es SPAM gratis") == .Some("spam")
     assert automod_matched_word("spam,scam", "Hola equipo!") is .None
 
-    let legacy_g = std.json.decode<Guild>(r#"{"id":1,"name":"Vein HQ"}"#)?
+    let legacy_g = std.json.decode<Guild>(r#"{"id":1,"name":"Aorta HQ"}"#)?
     assert legacy_g.tag == "" && legacy_g.verification_level == "low"
 }
 

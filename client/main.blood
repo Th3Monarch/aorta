@@ -28,7 +28,7 @@ priv fn resolve_resource_root() -> str needs { std.sys.Fs, std.os.Libc } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks, LocalHostLookup, std.os.Libc, VeinAudioSys, VeinImgFxSys } {
+    provide { std.sys.Host, std.tasks.PoolTasks, LocalHostLookup, std.os.Libc, AortaAudioSys, AortaImgFxSys } {
         let cmd_ch = std.sync.Channel.new<NetCmd>(128)
         let ev_ch = std.sync.Channel.new<NetEvent>(512)
         let cmd_tx = cmd_ch.sink()
@@ -60,7 +60,7 @@ pub fn main() -> u8 {
             }
 
             provide { ui.WindowHost } {
-                let win = ui.Window.open(1280.0, 820.0, "Vein", .Dark, .Standard)
+                let win = ui.Window.open(1280.0, 820.0, "Aorta", .Dark, .Standard)
                 if win.is_open() {
                     let flavor = std.path.host_flavor()
                     let res_root = resolve_resource_root()
@@ -68,11 +68,11 @@ pub fn main() -> u8 {
                     let assets_dir = std.path.join_in(flavor, res_root, "assets")
                     let bg_dir = std.path.join_in(flavor, assets_dir, "backgrounds")
                     state.assets_dir = assets_dir.clone()
-                    state.fonts_loaded = load_vein_fonts(mut win, fonts_dir)
-                    state.img_mark = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-mark.png"))
-                    state.img_glow = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-backdrop.png"))
-                    state.img_banner = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "vein-guild-banner.png"))
-                    state.asset_pack = load_vein_asset_pack(mut win, std.path.join_in(flavor, assets_dir, "pack"))
+                    state.fonts_loaded = load_aorta_fonts(mut win, fonts_dir)
+                    state.img_mark = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "aorta-mark.png"))
+                    state.img_glow = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "aorta-backdrop.png"))
+                    state.img_banner = load_png_asset(mut win, std.path.join_in(flavor, assets_dir, "aorta-guild-banner.png"))
+                    state.asset_pack = load_aorta_asset_pack(mut win, std.path.join_in(flavor, assets_dir, "pack"))
                     state.bg_thumbs = load_bg_thumbnails(mut win, bg_dir)
                     state.bg_source_dirty = true
                     state.bg_filter_dirty = true
@@ -129,7 +129,7 @@ pub fn main() -> u8 {
                     win.release_image(state.img_mark)
                     win.release_image(state.img_glow)
                     win.release_image(state.img_banner)
-                    release_vein_asset_pack(mut win, state.asset_pack)
+                    release_aorta_asset_pack(mut win, state.asset_pack)
                 }
             }
 

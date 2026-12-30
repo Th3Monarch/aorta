@@ -7,12 +7,12 @@ dist/
 *.exp
 *.o
 *.obj
-/vein
+/aorta
 *.db
 *.db-wal
 *.db-shm
 uploads/
-vein-session.json
-vein-prefs.json
+aorta-session.json
+aorta-prefs.json
 .DS_Store
 Thumbs.db

@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/banner.jpg" alt="Vein — native chat &amp; voice built with Blood" width="100%" />
+<img src="docs/banner.jpg" alt="Aorta — native chat &amp; voice built with Blood" width="100%" />
 
-# Vein
+# Aorta
 
 **Native GPU Discord-style chat & voice desktop app built 100% in [Blood](https://github.com/anomalyco/blood).**
 
-[![CI](https://github.com/Th3Monarch/vein/actions/workflows/ci.yml/badge.svg)](https://github.com/Th3Monarch/vein/actions/workflows/ci.yml)
+[![CI](https://github.com/Th3Monarch/aorta/actions/workflows/ci.yml/badge.svg)](https://github.com/Th3Monarch/aorta/actions/workflows/ci.yml)
 ![Blood](https://img.shields.io/badge/Blood-v0.0.26-C52B4A?style=flat&logoColor=white)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-1A1015?style=flat)
 ![i18n](https://img.shields.io/badge/i18n-ES%20%7C%20EN%20%7C%20PT%20%7C%20FR%20%7C%20DE-E8B4A0?style=flat)
@@ -17,18 +17,11 @@ No Electron. No browser runtime. Native GPU rendering (`D3D12` · `Metal` · `wg
 
 ---
 
-## Promo Video
-
-- [Watch the 16:9 Promo Video (1080p · 60fps)](docs/vein-promo-16x9.mp4)
-- [Direct MP4 Download (9.8 MB)](https://github.com/Th3Monarch/vein/raw/main/docs/vein-promo-16x9.mp4)
-
----
-
 ## Preview
 
 | Workspace, Voice Participants & Hover Actions | Appearance, 7 Wallpapers & Live Language Switcher |
 | :---: | :---: |
-| ![Vein Workspace Preview](docs/preview-workspace.png) | ![Vein Appearance & i18n Preview](docs/preview-appearance.png) |
+| ![Aorta Workspace Preview](docs/preview-workspace.png) | ![Aorta Appearance & i18n Preview](docs/preview-appearance.png) |
 
 ---
 
@@ -36,18 +29,18 @@ No Electron. No browser runtime. Native GPU rendering (`D3D12` · `Metal` · `wg
 
 - **Native GPU UI (`ui` + `motion`)**: Smooth spring animations, custom GPU-drawn vector icons, translucent obsidian-crimson panels, and zero-DLL rendering via D3D12 (Windows), Metal (macOS), and wgpu/Vulkan (Linux).
 - **Rich Real-Time Messaging**:
-  - HTTP + WebSocket sync with SQLite (`vein.db`) and offline-safe pending message queue.
+  - HTTP + WebSocket sync with SQLite (`aorta.db`) and offline-safe pending message queue.
   - Full **Markdown / GFM** rendering, syntax-styled code blocks with one-click copy, image/file attachments (up to 10 MB), date dividers, replies, edits, pins, forwarding, and search.
   - Comfortable hover reaction/action bar (`30×28 px` hit targets), emoji picker with category tabs and search, and Discord-style right/more context menu.
 - **Servers, DMs & Moderation**:
   - Multi-server rail with custom emblems, organic banners, server tags, and instant DM switching.
   - Full server settings panel: profile customization, custom roles with colors, invite links, member management (admin/ban), AutoMod word filtering, and filterable audit log.
   - Full user profiles with avatar frames, organic banners, badges, accent hex colors, custom status, presence modes, username/password changes, and active-session revocation.
-- **Voice & Audio Suite (`client/vein_audio.c`)**:
+- **Voice & Audio Suite (`client/aorta_audio.c`)**:
   - Low-latency WinMM voice chat on Windows (`16 kHz` mono PCM, 20 ms frames) with real device enumeration (UTF-8), live device switching, input gain (`0–200%`), output volume (`0–200%`), configurable VAD threshold (`1–40`), and loopback mic test with a 24-bar RMS meter.
   - Voice channel participant avatars with glowing emerald speaking rings when actively transmitting.
-- **Background Gallery & Real-Time Filter Engine (`client/vein_imgfx.c`)**:
-  - 7 built-in high-resolution 16:9 wallpapers (`Vein Obsidiana`, `Seda Obsidiana`, `Terciopelo Carmesí`, `Catedral Nocturna`, `Eclipse Esmeralda`, `Niebla Amatista`, `Horizonte Brasas`) plus custom local image support.
+- **Background Gallery & Real-Time Filter Engine (`client/aorta_imgfx.c`)**:
+  - 7 built-in high-resolution 16:9 wallpapers (`Aorta Obsidiana`, `Seda Obsidiana`, `Terciopelo Carmesí`, `Catedral Nocturna`, `Eclipse Esmeralda`, `Niebla Amatista`, `Horizonte Brasas`) plus custom local image support.
   - Fast native C RGBA filter processor: 3-pass separable box **Blur** (`0–24 px`), **Contrast** (`50–180%`), **Brightness** (`40–150%`), **Saturation** (`0–180%`), plus live **Scrim Dim** (`0–90%`), **Panel Opacity** (`55–100%`), and optional arterial canopy overlay.
 - **5-Language Internationalization (`client/i18n.blood`)**:
   - Instant UI & date switching across **Español (`es`)**, **English (`en`)**, **Português (`pt`)**, **Français (`fr`)**, and **Deutsch (`de`)** from Onboarding or **Settings → Appearance**, persisted in `prefs.json`.
@@ -62,18 +55,18 @@ All three targets are built and tested automatically on every push via [GitHub A
 
 | Platform | GPU Backend | Check & Native Tests | Release Build | Voice Audio | Config Path |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **Windows x64** | Direct3D 12 + DirectWrite | ✅ Passed | ✅ Passed | ✅ Native WinMM | `%APPDATA%\Vein\` |
-| **macOS arm64** | Metal + CoreText | ✅ Passed | ✅ Passed | ⏳ POSIX stub | `~/Library/Application Support/Vein/` |
-| **Linux x86_64** | wgpu/Vulkan + HarfBuzz/FreeType | ✅ Passed | ✅ Passed | ⏳ POSIX stub | `$XDG_CONFIG_HOME/vein/` |
+| **Windows x64** | Direct3D 12 + DirectWrite | ✅ Passed | ✅ Passed | ✅ Native WinMM | `%APPDATA%\Aorta\` |
+| **macOS arm64** | Metal + CoreText | ✅ Passed | ✅ Passed | ⏳ POSIX stub | `~/Library/Application Support/Aorta/` |
+| **Linux x86_64** | wgpu/Vulkan + HarfBuzz/FreeType | ✅ Passed | ✅ Passed | ⏳ POSIX stub | `$XDG_CONFIG_HOME/aorta/` |
 
-> **Note:** On macOS and Linux, `client/vein_audio_posix.c` provides safe no-op stubs so compilation, tests, chat, customization, and UI run cleanly without requiring extra audio dependencies. Native CoreAudio/ALSA backends are not yet implemented.
+> **Note:** On macOS and Linux, `client/aorta_audio_posix.c` provides safe no-op stubs so compilation, tests, chat, customization, and UI run cleanly without requiring extra audio dependencies. Native CoreAudio/ALSA backends are not yet implemented.
 
 ---
 
 ## Architecture
 
 ```text
-vein/
+aorta/
 ├── workspace.blood            # Blood workspace manifest (shared, server, client)
 ├── shared/
 │   └── protocol.blood         # Shared wire types, validation, emoji catalog, asset IDs
@@ -93,16 +86,16 @@ vein/
 │   ├── markdown.blood         # Markdown/GFM parser
 │   ├── i18n.blood             # 5-language translations (es, en, pt, fr, de)
 │   ├── theme.blood            # Color tokens, font slots & backdrop GPU texture pipeline
-│   ├── audio.blood            # FFI service declarations (VeinAudioSys, VeinImgFxSys)
-│   ├── vein_audio.c           # Windows WinMM audio capture/playback/mixing/VAD/loopback
-│   ├── vein_audio_posix.c     # Safe POSIX audio stub for macOS/Linux
-│   └── vein_imgfx.c           # Portable C RGBA blur/contrast/brightness/saturation filter
+│   ├── audio.blood            # FFI service declarations (AortaAudioSys, AortaImgFxSys)
+│   ├── aorta_audio.c           # Windows WinMM audio capture/playback/mixing/VAD/loopback
+│   ├── aorta_audio_posix.c     # Safe POSIX audio stub for macOS/Linux
+│   └── aorta_imgfx.c           # Portable C RGBA blur/contrast/brightness/saturation filter
 ├── assets/
 │   ├── pack/                  # 32 organic UI textures, banners, emblems, frames & badges
 │   └── backgrounds/           # 7 1600×900 wallpapers + 320×180 gallery thumbnails
 ├── fonts/                     # Geist, Instrument Serif, Cinzel Decorative, JetBrains Mono
 ├── Caddyfile                  # HTTPS/WSS reverse-proxy template for self-hosting
-├── package-vein.ps1           # Windows release builder + V01 anti-leak whitelist + SHA256SUMS
+├── package-aorta.ps1           # Windows release builder + V01 anti-leak whitelist + SHA256SUMS
 └── .github/workflows/ci.yml   # Matrix CI (ubuntu-latest, macos-latest, windows-latest)
 ```
 
@@ -111,19 +104,19 @@ vein/
 ## Quick Start
 
 ### Windows Portable Launch
-If you have the packaged `vein-windows-x64.zip` release:
-1. Extract the folder and run **`Start-Vein.bat`** — it starts a local `vein-server.exe` (if the port is free) and launches the GUI client `vein.exe`.
+If you have the packaged `aorta-windows-x64.zip` release:
+1. Extract the folder and run **`Start-Aorta.bat`** — it starts a local `aorta-server.exe` (if the port is free) and launches the GUI client `aorta.exe`.
 2. To run a standalone server for LAN or reverse proxy hosting, configure environment variables and run **`Start-Server.bat`**.
 
 ### Server Environment Variables
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `VEIN_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` for LAN) |
-| `VEIN_PORT` | `8787` | HTTP / WebSocket port |
-| `VEIN_INVITE` | `vein-dev` | Initial registration invite code *(change before sharing!)* |
-| `VEIN_DB` | `vein.db` | SQLite database path |
-| `VEIN_UPLOADS_DIR` | `uploads` | Directory for uploaded attachments/avatars/banners |
+| `AORTA_HOST` | `127.0.0.1` | Bind address (`0.0.0.0` for LAN) |
+| `AORTA_PORT` | `8787` | HTTP / WebSocket port |
+| `AORTA_INVITE` | `aorta-dev` | Initial registration invite code *(change before sharing!)* |
+| `AORTA_DB` | `aorta.db` | SQLite database path |
+| `AORTA_UPLOADS_DIR` | `uploads` | Directory for uploaded attachments/avatars/banners |
 
 For public HTTPS/WSS deployment, see the included [Caddyfile](Caddyfile).
 
@@ -145,15 +138,15 @@ sudo apt-get update && sudo apt-get install -y \
 ```bash
 blood check
 blood test --engine native            # Runs all 40 unit & headless UI tests
-blood build --release server.main -o dist/vein-server
-blood build --release client.main -o dist/vein
+blood build --release server.main -o dist/aorta-server
+blood build --release client.main -o dist/aorta
 ```
 
 ### Package Windows Portable Release
 ```powershell
-.\package-vein.ps1
+.\package-aorta.ps1
 ```
-Produces `dist\vein-windows-x64.zip` (GUI subsystem, V01 anti-leak whitelist verified) and `dist\SHA256SUMS.txt`.
+Produces `dist\aorta-windows-x64.zip` (GUI subsystem, V01 anti-leak whitelist verified) and `dist\SHA256SUMS.txt`.
 
 ---
 
@@ -170,7 +163,7 @@ Produces `dist\vein-windows-x64.zip` (GUI subsystem, V01 anti-leak whitelist ver
 
 ## Notes & Known Limitations
 
-- macOS and Linux voice audio currently uses a compile-safe POSIX stub (`vein_audio_posix.c`).
+- macOS and Linux voice audio currently uses a compile-safe POSIX stub (`aorta_audio_posix.c`).
 - A few secondary labels (e.g., `"Editar perfiles"`, member status headers, and some server-returned error strings) remain in Spanish when switching languages.
 - Windows `WinMM` truncates long audio device names to 31 characters.
 

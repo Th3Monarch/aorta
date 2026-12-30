@@ -1,24 +1,24 @@
 namespace client
 
-pub shareable extern service VeinAudioSys {
-    fn start() -> i32 = "vein_audio_start";
-    fn stop() = "vein_audio_stop";
-    fn set_mute(muted: i32) = "vein_audio_set_mute";
-    fn set_deafen(deafened: i32) = "vein_audio_set_deafen";
-    fn poll_mic(@ptr mut dst: [u8], cap: i32) -> i32 = "vein_audio_poll_mic";
-    fn speaking_level() -> i32 = "vein_audio_speaking_level";
-    fn push_remote(peer_id: i64, @ptr pcm: [u8], len: i32) -> i32 = "vein_audio_push_remote";
-    fn input_count() -> i32 = "vein_audio_input_count";
-    fn output_count() -> i32 = "vein_audio_output_count";
-    fn input_name(idx: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "vein_audio_input_name";
-    fn output_name(idx: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "vein_audio_output_name";
-    fn set_devices(in_dev: i32, out_dev: i32) -> i32 = "vein_audio_set_devices";
-    fn set_config(in_gain_pct: i32, out_vol_pct: i32, vad_thresh: i32, loopback: i32) = "vein_audio_set_config";
-    fn start_test() -> i32 = "vein_audio_start_test";
-    fn stop_test() = "vein_audio_stop_test";
+pub shareable extern service AortaAudioSys {
+    fn start() -> i32 = "aorta_audio_start";
+    fn stop() = "aorta_audio_stop";
+    fn set_mute(muted: i32) = "aorta_audio_set_mute";
+    fn set_deafen(deafened: i32) = "aorta_audio_set_deafen";
+    fn poll_mic(@ptr mut dst: [u8], cap: i32) -> i32 = "aorta_audio_poll_mic";
+    fn speaking_level() -> i32 = "aorta_audio_speaking_level";
+    fn push_remote(peer_id: i64, @ptr pcm: [u8], len: i32) -> i32 = "aorta_audio_push_remote";
+    fn input_count() -> i32 = "aorta_audio_input_count";
+    fn output_count() -> i32 = "aorta_audio_output_count";
+    fn input_name(idx: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "aorta_audio_input_name";
+    fn output_name(idx: i32, @ptr mut dst: [u8], cap: i32) -> i32 = "aorta_audio_output_name";
+    fn set_devices(in_dev: i32, out_dev: i32) -> i32 = "aorta_audio_set_devices";
+    fn set_config(in_gain_pct: i32, out_vol_pct: i32, vad_thresh: i32, loopback: i32) = "aorta_audio_set_config";
+    fn start_test() -> i32 = "aorta_audio_start_test";
+    fn stop_test() = "aorta_audio_stop_test";
 }
 
-pub shareable extern service VeinImgFxSys {
+pub shareable extern service AortaImgFxSys {
     fn process(
         @ptr src: [u8],
         @ptr mut dst: [u8],
@@ -28,5 +28,5 @@ pub shareable extern service VeinImgFxSys {
         contrast_pct: i32,
         brightness_pct: i32,
         saturation_pct: i32,
-    ) -> i32 = "vein_imgfx_process";
+    ) -> i32 = "aorta_imgfx_process";
 }

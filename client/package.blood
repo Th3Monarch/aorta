@@ -4,32 +4,32 @@ Package {
     entry: "client.main"
     ffi: Ffi {
         symbols: [
-            "vein_audio_start",
-            "vein_audio_stop",
-            "vein_audio_set_mute",
-            "vein_audio_set_deafen",
-            "vein_audio_poll_mic",
-            "vein_audio_speaking_level",
-            "vein_audio_push_remote",
-            "vein_audio_input_count",
-            "vein_audio_output_count",
-            "vein_audio_input_name",
-            "vein_audio_output_name",
-            "vein_audio_set_devices",
-            "vein_audio_set_config",
-            "vein_audio_start_test",
-            "vein_audio_stop_test",
-            "vein_imgfx_process",
+            "aorta_audio_start",
+            "aorta_audio_stop",
+            "aorta_audio_set_mute",
+            "aorta_audio_set_deafen",
+            "aorta_audio_poll_mic",
+            "aorta_audio_speaking_level",
+            "aorta_audio_push_remote",
+            "aorta_audio_input_count",
+            "aorta_audio_output_count",
+            "aorta_audio_input_name",
+            "aorta_audio_output_name",
+            "aorta_audio_set_devices",
+            "aorta_audio_set_config",
+            "aorta_audio_start_test",
+            "aorta_audio_stop_test",
+            "aorta_imgfx_process",
         ]
         macos: Link {
-            c_sources: ["vein_audio_posix.c", "vein_imgfx.c"]
+            c_sources: ["aorta_audio_posix.c", "aorta_imgfx.c"]
         }
         linux: Link {
-            c_sources: ["vein_audio_posix.c", "vein_imgfx.c"]
+            c_sources: ["aorta_audio_posix.c", "aorta_imgfx.c"]
             libs: ["m"]
         }
         windows: Link {
-            c_sources: ["vein_audio.c", "vein_imgfx.c"]
+            c_sources: ["aorta_audio.c", "aorta_imgfx.c"]
             libs: ["winmm"]
         }
     }

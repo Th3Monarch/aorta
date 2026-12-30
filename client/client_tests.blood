@@ -82,7 +82,7 @@ test "apply_server_event reconciles create, dedup, edit, reaction, delete, and p
 
 test "fuzzy quick switcher ranks matching channel first" {
     let s = AppState {
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general" },
             shared.Channel { id: 2, guild_id: 1, name: "design-critique" },
@@ -112,7 +112,7 @@ test "onboarding and workspace frames draw headlessly without trapping" {
     let s_ws = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "alice", online: true, role: "owner" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general", topic: "Welcome" },
             shared.Channel { id: 2, guild_id: 1, name: "design", topic: "UI", unread: 3 },
@@ -137,7 +137,7 @@ test "onboarding and workspace frames draw headlessly without trapping" {
             channel_id: 1,
             author_id: 1,
             author_name: "alice",
-            body: "Hello **Vein** @alice with `code`",
+            body: "Hello **Aorta** @alice with `code`",
             created_at_ms: 1_700_000_000_000,
             pinned: true,
             reply_to_id: 1,
@@ -173,7 +173,7 @@ test "onboarding and workspace frames draw headlessly without trapping" {
         screen: .Workspace,
         dm_mode: true,
         me: shared.UserInfo { id: 1, username: "alice", online: true, role: "owner" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [shared.Channel { id: 9, guild_id: 0, name: "bob", kind: "dm", dm_peer_id: 2, dm_peer_name: "bob" }],
         members: [shared.UserInfo { id: 1, username: "alice", online: true }, shared.UserInfo { id: 2, username: "bob", online: true }],
         active_channel_id: 9,
@@ -257,7 +257,7 @@ test "MD mode leaves server cleanly even with 0 DMs and avoids voice channels" {
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "alice", online: true },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
             shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
@@ -321,20 +321,20 @@ test "profile popover and 2-pane settings tabs render cleanly headlessly" {
             display_name: "Monarca",
             pronouns: "Ã‰l/ellos",
             presence_status: "online",
-            bio: "Construyendo Vein en Blood.",
+            bio: "Construyendo Aorta en Blood.",
             status_text: "En lÃ­nea",
             accent_hex: "#E0122F",
             banner_hex: "#3B0A18",
             avatar_frame: "crimson",
             badges: "founder,blood,serum",
         },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
         members: [
             shared.UserInfo {
                 id: 1, username: "m0_narca", online: true, role: "owner",
                 display_name: "Monarca", pronouns: "Ã‰l/ellos", presence_status: "online",
-                bio: "Construyendo Vein.", banner_hex: "#3B0A18", avatar_frame: "crimson", badges: "founder,blood",
+                bio: "Construyendo Aorta.", banner_hex: "#3B0A18", avatar_frame: "crimson", badges: "founder,blood",
             },
             shared.UserInfo {
                 id: 2, username: "bob", online: true, role: "member",
@@ -392,8 +392,8 @@ test "all 8 server settings tabs render headlessly without trapping" {
             screen: .Workspace,
             me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
             guilds: [shared.Guild {
-                id: 1, name: "Vein HQ", description: "Santuario oficial",
-                banner_hex: "#7A112E", accent_hex: "#E0122F", tag: "VEIN", tag_hex: "#E8B4A0",
+                id: 1, name: "Aorta HQ", description: "Santuario oficial",
+                banner_hex: "#7A112E", accent_hex: "#E0122F", tag: "AORT", tag_hex: "#E8B4A0",
                 automod_words: "spam,estafa", verification_level: "medium",
             }],
             channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
@@ -407,14 +407,14 @@ test "all 8 server settings tabs render headlessly without trapping" {
             ],
             guild_roles: [shared.GuildRole { id: 7, guild_id: 1, name: "VIP", color_hex: "#34D399", is_admin: false, position: 1 }],
             guild_invites: [shared.GuildInvite { code: "abc12345", guild_id: 1, creator_id: 1, creator_name: "monarca", max_uses: 5, uses: 1, created_at_ms: 1_700_000_000_000 }],
-            audit_logs: [shared.AuditLogEntry { id: 1, guild_id: 1, actor_id: 1, actor_name: "monarca", action: "guild_update", target: "Vein HQ", detail: "Etiqueta VEIN", created_at_ms: 1_700_000_000_000 }],
+            audit_logs: [shared.AuditLogEntry { id: 1, guild_id: 1, actor_id: 1, actor_name: "monarca", action: "guild_update", target: "Aorta HQ", detail: "Etiqueta AORT", created_at_ms: 1_700_000_000_000 }],
             active_guild_id: 1,
             active_channel_id: 1,
             edit_guild_open: true,
             guild_settings_tab: tabs[i].clone(),
-            edit_guild_name: "Vein HQ",
+            edit_guild_name: "Aorta HQ",
             edit_guild_desc: "Santuario oficial",
-            edit_guild_tag: "VEIN",
+            edit_guild_tag: "AORT",
             edit_guild_tag_hex: "#E8B4A0",
             edit_guild_banner_hex: "#7A112E",
             edit_guild_accent_hex: "#E0122F",
@@ -440,7 +440,7 @@ test "discord chat date dividers, 12h time, emoji picker, action menu, delete co
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ", tag: "VEIN", banner_hex: "#7A112E" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ", tag: "AORT", banner_hex: "#7A112E" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
             shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
@@ -532,7 +532,7 @@ test "fluid transitions animate opens, closes, tab switches, channel switches, a
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }, shared.Guild { id: 2, name: "Lab" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }, shared.Guild { id: 2, name: "Lab" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
             shared.Channel { id: 2, guild_id: 1, name: "random", kind: "text" },
@@ -671,7 +671,7 @@ test "32-asset pack keys, presets clear hex, and headless views render cleanly" 
             banner_id: "pack:a13_banner_crimson_velvet",
         },
         guilds: [
-            shared.Guild { id: 1, name: "Vein HQ" },
+            shared.Guild { id: 1, name: "Aorta HQ" },
             shared.Guild { id: 2, name: "Forge", icon_id: "pack:a20_guild_emblem_forge", banner_id: "pack:a18_banner_ember_forge" },
         ],
         channels: [
@@ -744,7 +744,7 @@ test "settings save, hex override, upload queue, and right-panel member card han
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
         members: [shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" }],
         guild_members: [shared.GuildMember { guild_id: 1, user_id: 1, role: "owner", banned: false }],
@@ -803,9 +803,9 @@ test "settings save, hex override, upload queue, and right-panel member card han
     assert !guild_has_unsaved_changes(s)
 
     // 5. NetEvent.GuildUpdated & NetEvent.ChannelUpdated reconcile state directly from HTTP response.
-    let updated_g = shared.Guild { id: 1, name: "Vein Sanctum", banner_id: "pack:a17_banner_amethyst_vein", icon_id: "pack:a22_guild_emblem_sanctum" }
+    let updated_g = shared.Guild { id: 1, name: "Aorta Sanctum", banner_id: "pack:a17_banner_amethyst_vein", icon_id: "pack:a22_guild_emblem_sanctum" }
     apply_net_event(mut s, NetEvent.GuildUpdated { guild: updated_g }, cmd_tx)
-    assert s.guilds[0].name == "Vein Sanctum" && s.guilds[0].banner_id == "pack:a17_banner_amethyst_vein"
+    assert s.guilds[0].name == "Aorta Sanctum" && s.guilds[0].banner_id == "pack:a17_banner_amethyst_vein"
     let updated_c = shared.Channel { id: 1, guild_id: 1, name: "general", topic: "Actualizado", kind: "text" }
     apply_net_event(mut s, NetEvent.ChannelUpdated { channel: updated_c }, cmd_tx)
     assert s.channels[0].topic == "Actualizado"
@@ -860,11 +860,11 @@ test "user prefs json roundtrip preserves audio and appearance settings" {
     let dec = try { std.json.decode<UserPrefs>(enc)? } catch { _ => UserPrefs {} }
     assert dec == p
     assert bg_file_for_preset("emerald_eclipse") == "bg_emerald_eclipse.png"
-    assert bg_file_for_preset("unknown") == "bg_vein_hero.png"
+    assert bg_file_for_preset("unknown") == "bg_aorta_hero.png"
 }
 
 test "imgfx native blur contrast brightness saturation stays bounded" {
-    provide { VeinImgFxSys } {
+    provide { AortaImgFxSys } {
         let w: i32 = 16
         let h: i32 = 16
         let total: u64 = (w * h * 4).to_u64()
@@ -878,12 +878,12 @@ test "imgfx native blur contrast brightness saturation stays bounded" {
             else { src.push_byte(255u8) }
             dst.push_byte(0u8)
         }
-        let ok0 = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 0, 100, 100, 100)
+        let ok0 = AortaImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 0, 100, 100, 100)
         assert ok0 == 1
         assert dst.view_of()[3] == 255u8
         assert dst.view_of()[0] == src.view_of()[0]
 
-        let ok1 = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 8, 180, 150, 0)
+        let ok1 = AortaImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), w, h, 8, 180, 150, 0)
         assert ok1 == 1
         // With saturation=0%, R == G == B for every output pixel.
         let dv = dst.view_of()
@@ -891,17 +891,17 @@ test "imgfx native blur contrast brightness saturation stays bounded" {
         assert dv[0] == dv[1] && dv[1] == dv[2]
 
         // Invalid dimensions safely return 0.
-        let bad = VeinImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), 0, h, 0, 100, 100, 100)
+        let bad = AortaImgFxSys.process(src.view_of(), mut dst.slice_mut(0, total), 0, h, 0, 100, 100, 100)
         assert bad == 0
     }
 }
 
 test "audio device enumeration returns safely on host" {
-    provide { VeinAudioSys } {
+    provide { AortaAudioSys } {
         let (ins, outs) = enum_audio_devices()
         assert ins.len() <= 16 && outs.len() <= 16
-        assert VeinAudioSys.input_count() >= 0
-        assert VeinAudioSys.output_count() >= 0
+        assert AortaAudioSys.input_count() >= 0
+        assert AortaAudioSys.output_count() >= 0
     }
 }
 
@@ -913,7 +913,7 @@ test "voice audio and appearance tabs render and escape closes active overlays" 
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner", display_name: "Monarca", banner_hex: "#7A112E" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [
             shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" },
             shared.Channel { id: 2, guild_id: 1, name: "sala-abierta", kind: "voice" },
@@ -1000,7 +1000,7 @@ test "i18n supports es en pt fr de with prefs roundtrip and headless renders" {
     let s = AppState {
         screen: .Workspace,
         me: shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" },
-        guilds: [shared.Guild { id: 1, name: "Vein HQ" }],
+        guilds: [shared.Guild { id: 1, name: "Aorta HQ" }],
         channels: [shared.Channel { id: 1, guild_id: 1, name: "general", kind: "text" }],
         members: [shared.UserInfo { id: 1, username: "monarca", online: true, role: "owner" }],
         active_guild_id: 1,

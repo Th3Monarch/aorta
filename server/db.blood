@@ -451,15 +451,15 @@ pub fn seed_if_empty(ts_ms: i64) needs { sql.Db } fails { sql.Error } {
     let guilds_n = sql"SELECT count(*) AS cnt FROM guilds".query_one<CountRow>()?.cnt
     if guilds_n > 0 { return }
 
-    let g = sql"INSERT INTO guilds(name) VALUES('Vein HQ') RETURNING id".returning_one<IdRow>()?
+    let g = sql"INSERT INTO guilds(name) VALUES('Aorta HQ') RETURNING id".returning_one<IdRow>()?
     let ch_gen = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'general', 'Main lounge — press Ctrl+K to jump anywhere', 'text') RETURNING id".returning_one<IdRow>()?
     let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'design', 'Editorial dark UI, glass rims & spring motion', 'text')".exec()?
     let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'random', 'Experiments, snippets & late-night builds', 'text')".exec()?
     let _ = sql"INSERT INTO channels(guild_id, name, topic, kind) VALUES(${g.id}, 'sala-abierta', 'Sala de voz abierta', 'voice')".exec()?
 
-    let bot = sql"INSERT INTO users(username, password_hash, role, banned, created_at_ms) VALUES('vein', '', 'member', 0, $ts_ms) RETURNING id".returning_one<IdRow>()?
+    let bot = sql"INSERT INTO users(username, password_hash, role, banned, created_at_ms) VALUES('aorta', '', 'member', 0, $ts_ms) RETURNING id".returning_one<IdRow>()?
     let welcome = """
-Welcome to **Vein** — a *fast*, native GPU chat built 100% in Blood.
+Welcome to **Aorta** — a *fast*, native GPU chat built 100% in Blood.
 
 > Tip: press `Ctrl+K` to jump channels or `Ctrl+F` to search messages.
 

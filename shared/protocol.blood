@@ -6,7 +6,7 @@ pub const QUICK_REACTIONS: [str; 12] = [
 
 pub const TOP_QUICK_REACTIONS: [str; 4] = ["🔥", "✅", "🩸", "🐒"]
 
-pub const EMOJI_CAT_VEIN: [str; 12] = ["🔥", "✅", "🩸", "❤️", "😂", "👍", "🎉", "👀", "🚀", "💯", "✨", "💀"]
+pub const EMOJI_CAT_AORTA: [str; 12] = ["🔥", "✅", "🩸", "❤️", "😂", "👍", "🎉", "👀", "🚀", "💯", "✨", "💀"]
 pub const EMOJI_CAT_FACES: [str; 12] = ["😀", "😎", "🥳", "🤔", "😮", "😢", "😡", "🤯", "🙏", "👏", "🤝", "🫡"]
 pub const EMOJI_CAT_GAMING: [str; 12] = ["🎮", "🎧", "🎤", "💻", "⚡", "🏆", "💎", "👑", "🛡️", "🗡️", "📌", "🔒"]
 pub const EMOJI_CAT_SYMBOLS: [str; 12] = ["❌", "⭐", "💬", "🎵", "🌙", "☀️", "🍀", "🐒", "🐉", "🦋", "☕", "🍕"]
@@ -14,7 +14,7 @@ pub const EMOJI_CAT_SYMBOLS: [str; 12] = ["❌", "⭐", "💬", "🎵", "🌙", 
 priv const EMOJI_KW_LIST: [str; 48] = [
     "fuego fire lit hot calor",
     "check ok si listo aprobado verde",
-    "sangre blood vein gota roja",
+    "sangre blood aorta gota roja",
     "corazon amor heart love rojo",
     "risa lol jaja laugh feliz",
     "like pulgar bien ok thumbs",
@@ -63,7 +63,7 @@ priv const EMOJI_KW_LIST: [str; 48] = [
 ]
 
 pub fn all_catalog_emoji(idx: u64) -> str {
-    if idx < 12 { return EMOJI_CAT_VEIN[idx].clone() }
+    if idx < 12 { return EMOJI_CAT_AORTA[idx].clone() }
     if idx < 24 { return EMOJI_CAT_FACES[idx - 12].clone() }
     if idx < 36 { return EMOJI_CAT_GAMING[idx - 24].clone() }
     if idx < 48 { return EMOJI_CAT_SYMBOLS[idx - 36].clone() }
@@ -92,7 +92,7 @@ pub fn search_emojis(query: str, cat: u64) -> Vec<str> {
 
 pub fn is_allowed_reaction(emoji: str) -> bool {
     for r in QUICK_REACTIONS { if r == emoji { return true } }
-    for r in EMOJI_CAT_VEIN { if r == emoji { return true } }
+    for r in EMOJI_CAT_AORTA { if r == emoji { return true } }
     for r in EMOJI_CAT_FACES { if r == emoji { return true } }
     for r in EMOJI_CAT_GAMING { if r == emoji { return true } }
     for r in EMOJI_CAT_SYMBOLS { if r == emoji { return true } }
@@ -408,8 +408,8 @@ pub fn parse_invite_bundle(raw: str) -> Option<(str, str)> {
         }
     }
 
-    if s.starts_with("vein://") {
-        let rest = s[7..s.len()]
+    if s.starts_with("aorta://") {
+        let rest = s[8..s.len()]
         if (try { rest.find("/")? }) is .Ok(sl) {
             let host = rest[0..sl].trim().clone()
             let code = rest[(sl + 1)..rest.len()].trim().clone()

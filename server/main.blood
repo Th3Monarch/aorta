@@ -9,14 +9,14 @@ priv fn read_env_or(name: str, fallback: str) -> str needs { std.sys.Env } {
 
 pub fn main() -> u8 {
     provide { std.sys.Host, std.tasks.PoolTasks } {
-        let host_str = read_env_or("VEIN_HOST", "127.0.0.1")
+        let host_str = read_env_or("AORTA_HOST", "127.0.0.1")
         let bind_addr = parse_ipv4_addr(host_str)
-        let port_str = read_env_or("VEIN_PORT", "8787")
+        let port_str = read_env_or("AORTA_PORT", "8787")
         let port = std.num.parse_u64(port_str) catch { _ => 8787u64 }
         let port16: u16 = if port == 0 || port > 65535 { 8787u16 } else { port.to_u16() }
-        let db_path = read_env_or("VEIN_DB", "vein.db")
-        let invite_code = read_env_or("VEIN_INVITE", "vein-dev")
-        let uploads_dir = read_env_or("VEIN_UPLOADS_DIR", "uploads")
+        let db_path = read_env_or("AORTA_DB", "aorta.db")
+        let invite_code = read_env_or("AORTA_INVITE", "aorta-dev")
+        let uploads_dir = read_env_or("AORTA_UPLOADS_DIR", "uploads")
         let _ = try { std.sys.Fs.make_dir_all(uploads_dir)? } catch { _ => () }
 
         let exit_code: u8 = try {
@@ -30,7 +30,7 @@ pub fn main() -> u8 {
                     config: http.Config { max_body: shared.MAX_UPLOAD_BYTES },
                 })?
                 let actual_port = handle.port()
-                let _ = try { std.sys.Stdio.write_out("Vein server listening on http://${host_str}:${actual_port} (invite: ${invite_code}, db: ${db_path}, uploads: ${uploads_dir})\n")? } catch { _ => () }
+                let _ = try { std.sys.Stdio.write_out("Aorta server listening on http://${host_str}:${actual_port} (invite: ${invite_code}, db: ${db_path}, uploads: ${uploads_dir})\n")? } catch { _ => () }
 
                 let hub = Hub.new()
                 let ws_ch = std.sync.Channel.new<WsHandOff>(128)
@@ -57,7 +57,7 @@ pub fn main() -> u8 {
                         task_hub.release()
                         task_stop.release_atomic()
                     }
-                    provide { VeinExchange(ctx), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+                    provide { AortaExchange(ctx), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
                         try {
                             bound.run()?
                         } catch {
@@ -81,7 +81,7 @@ pub fn main() -> u8 {
             }
         } catch {
             _ => {
-                std.sys.Stdio.eprintln("vein-server failed to start or crashed")
+                std.sys.Stdio.eprintln("aorta-server failed to start or crashed")
                 1u8
             }
         }
