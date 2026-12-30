@@ -20,8 +20,24 @@ priv fn resolve_resource_root() -> str needs { std.sys.Fs, std.os.Libc } {
     let exe = try { std.os.self_path()? } catch { _ => "" }
     if !exe.is_empty() {
         let dir = try { std.path.parent_in(flavor, exe)? } catch { _ => "" }
-        if !dir.is_empty() && path_exists(std.path.join_in(flavor, dir, "fonts")) {
-            return dir
+        if !dir.is_empty() {
+            // Windows Inno Setup / portable layout: <exe_dir>/{fonts,assets}
+            if path_exists(std.path.join_in(flavor, dir, "fonts")) && path_exists(std.path.join_in(flavor, dir, "assets")) {
+                return dir
+            }
+            let parent = try { std.path.parent_in(flavor, dir)? } catch { _ => "" }
+            if !parent.is_empty() {
+                // macOS app bundle: Aorta.app/Contents/MacOS/aorta -> Contents/Resources
+                let mac_res = std.path.join_in(flavor, parent, "Resources")
+                if path_exists(std.path.join_in(flavor, mac_res, "fonts")) && path_exists(std.path.join_in(flavor, mac_res, "assets")) {
+                    return mac_res
+                }
+                // Linux .deb / prefix install: <prefix>/bin/aorta -> <prefix>/share/aorta
+                let linux_share = std.path.join_in(flavor, std.path.join_in(flavor, parent, "share"), "aorta")
+                if path_exists(std.path.join_in(flavor, linux_share, "fonts")) && path_exists(std.path.join_in(flavor, linux_share, "assets")) {
+                    return linux_share
+                }
+            }
         }
     }
     "."

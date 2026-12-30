@@ -9,9 +9,14 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
-$env:PATH = "$env:LOCALAPPDATA\Programs\Blood\bin;C:\Program Files\LLVM\bin;" + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-$env:VCToolsInstallDir = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\'
-$env:INCLUDE = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\include;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\ucrt;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared'
+$localBlood = Join-Path $env:LOCALAPPDATA "Programs\Blood\bin"
+if (Test-Path 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\') {
+    $env:PATH = "$localBlood;C:\Program Files\LLVM\bin;" + [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+    $env:VCToolsInstallDir = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\'
+    $env:INCLUDE = 'M:\DevTools\VSBuildTools\VC\Tools\MSVC\14.44.35207\include;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\ucrt;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um;C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\shared'
+} elseif (Test-Path $localBlood) {
+    $env:PATH = "$localBlood;" + $env:PATH
+}
 
 $distRoot = Join-Path $root $OutDir
 $stage = Join-Path $distRoot $PackageName
@@ -41,11 +46,29 @@ if ($SkipBuild) {
 }
 
 if (-not $KeepConsole) {
-    $editbin = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x64\editbin.exe"
-    if (-not (Test-Path $editbin)) {
-        throw "No se encontro editbin.exe en $editbin"
+    $editbin = $null
+    if ($env:VCToolsInstallDir) {
+        $cand = Join-Path $env:VCToolsInstallDir "bin\Hostx64\x64\editbin.exe"
+        if (Test-Path $cand) { $editbin = $cand }
     }
-    Write-Host "[3/5] Aplicando subsistema Windows GUI a aorta.exe..."
+    if (-not $editbin) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+        if (Test-Path $vswhere) {
+            $vsPath = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+            if ($vsPath) {
+                $found = Get-ChildItem -Path (Join-Path $vsPath "VC\Tools\MSVC\*\bin\Hostx64\x64\editbin.exe") -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+                if ($found) { $editbin = $found.FullName }
+            }
+        }
+    }
+    if (-not $editbin) {
+        $cmd = Get-Command editbin.exe -ErrorAction SilentlyContinue
+        if ($cmd) { $editbin = $cmd.Source }
+    }
+    if (-not $editbin) {
+        throw "No se encontro editbin.exe (revisa VCToolsInstallDir o Visual Studio Build Tools)."
+    }
+    Write-Host "[3/5] Aplicando subsistema Windows GUI a aorta.exe ($editbin)..."
     & $editbin /NOLOGO /SUBSYSTEM:WINDOWS $stageClient
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
@@ -113,8 +136,17 @@ cd /d "%~dp0"
 if not defined AORTA_HOST set "AORTA_HOST=127.0.0.1"
 if not defined AORTA_PORT set "AORTA_PORT=8787"
 if not defined AORTA_INVITE set "AORTA_INVITE=aorta-dev"
-if not defined AORTA_DB set "AORTA_DB=aorta.db"
-if not defined AORTA_UPLOADS_DIR set "AORTA_UPLOADS_DIR=uploads"
+
+set "AORTA_DIR_WRITABLE=1"
+(echo test>"%~dp0.aorta_write_test") 2>nul && (del /q "%~dp0.aorta_write_test" >nul 2>&1) || set "AORTA_DIR_WRITABLE=0"
+if "%AORTA_DIR_WRITABLE%"=="0" (
+    if not exist "%APPDATA%\Aorta\uploads" mkdir "%APPDATA%\Aorta\uploads" >nul 2>&1
+    if not defined AORTA_DB set "AORTA_DB=%APPDATA%\Aorta\aorta.db"
+    if not defined AORTA_UPLOADS_DIR set "AORTA_UPLOADS_DIR=%APPDATA%\Aorta\uploads"
+) else (
+    if not defined AORTA_DB set "AORTA_DB=aorta.db"
+    if not defined AORTA_UPLOADS_DIR set "AORTA_UPLOADS_DIR=uploads"
+)
 
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $port=[int]$env:AORTA_PORT; $hostAddr=if($env:AORTA_HOST -eq '0.0.0.0'){'127.0.0.1'}else{$env:AORTA_HOST}; function Test-Port($h,$p){try{$c=New-Object Net.Sockets.TcpClient;$ar=$c.BeginConnect($h,$p,$null,$null);$ok=$ar.AsyncWaitHandle.WaitOne(200,$false);if($ok){$c.EndConnect($ar)};$c.Close();return $ok}catch{return $false}}; function Test-Health($h,$p){try{$r=Invoke-RestMethod -Uri ('http://'+$h+':'+$p+'/api/health') -TimeoutSec 1;return ($r -and $r.ok -eq $true)}catch{return $false}}; $srv=$null; try { if(Test-Health $hostAddr $port){ Write-Host ('Reutilizando Aorta Server en http://'+$hostAddr+':'+$port) } elseif(Test-Port $hostAddr $port){ Write-Host ('ERROR: El puerto '+$port+' ya esta ocupado por otro programa. Cambia AORTA_PORT o cierra el proceso en ese puerto.') -ForegroundColor Red; exit 2 } else { $srv=Start-Process -FilePath '.\aorta-server.exe' -WorkingDirectory (Get-Location).Path -WindowStyle Minimized -PassThru; $ready=$false; for($i=0;$i -lt 34;$i++){ if($srv.HasExited){ Write-Host ('ERROR: aorta-server.exe se cerro inesperadamente (codigo '+$srv.ExitCode+').') -ForegroundColor Red; exit 3 }; if(Test-Health $hostAddr $port){ $ready=$true; break }; Start-Sleep -Milliseconds 150 }; if(-not $ready){ Write-Host ('ERROR: Tiempo de espera agotado esperando /api/health en http://'+$hostAddr+':'+$port+'.') -ForegroundColor Red; exit 4 } }; Start-Process -FilePath '.\aorta.exe' -WorkingDirectory (Get-Location).Path -Wait } finally { if($srv -and -not $srv.HasExited){ try{ $null=$srv.CloseMainWindow(); if(-not $srv.WaitForExit(1500)){ Stop-Process -Id $srv.Id -Force } }catch{ Stop-Process -Id $srv.Id -Force } } }"
 if errorlevel 1 (

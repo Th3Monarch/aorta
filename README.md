@@ -25,6 +25,20 @@ No Electron. No browser runtime. Native GPU rendering (`D3D12` · `Metal` · `wg
 
 ---
 
+## Download & Install
+
+Grab the latest custom installers for your platform from **[GitHub Releases](https://github.com/Th3Monarch/aorta/releases/latest)**:
+
+| Platform | Installer | Details |
+| :--- | :--- | :--- |
+| **Windows x64** | `Aorta-*-windows-x64-setup.exe` | Branded Inno Setup wizard (5 languages, desktop/Start Menu icons, `aorta://` links, local server shortcut) |
+| **Windows x64** | `Aorta-*-windows-x64-portable.zip` | Extract and run `Start-Aorta.bat` (no installation needed) |
+| **macOS arm64** | `Aorta-*-macos-arm64.dmg` | Drag-to-Applications `Aorta.app` bundle with `.icns` icon & `aorta-local` helper *(unsigned: run `xattr -dr com.apple.quarantine /Applications/Aorta.app` on first launch)* |
+| **Linux x86_64** | `Aorta-*-linux-x86_64.deb` | Debian/Ubuntu package (`sudo apt install ./Aorta-*-linux-x86_64.deb`) |
+| **Linux x86_64** | `Aorta-*-linux-x86_64.tar.gz` | Universal tarball with branded `./install.sh` (`--user`, `--system`, `--prefix`) & `./uninstall.sh` |
+
+---
+
 ## Highlights
 
 - **Native GPU UI (`ui` + `motion`)**: Smooth spring animations, custom GPU-drawn vector icons, translucent obsidian-crimson panels, and zero-DLL rendering via D3D12 (Windows), Metal (macOS), and wgpu/Vulkan (Linux).
@@ -94,9 +108,13 @@ aorta/
 │   ├── pack/                  # 32 organic UI textures, banners, emblems, frames & badges
 │   └── backgrounds/           # 7 1600×900 wallpapers + 320×180 gallery thumbnails
 ├── fonts/                     # Geist, Instrument Serif, Cinzel Decorative, JetBrains Mono
+├── installer/
+│   ├── windows/               # Inno Setup script (aorta.iss) + custom .ico & wizard .bmp art
+│   ├── macos/build-dmg.sh     # Aorta.app bundle + .icns + ad-hoc sign + .dmg builder
+│   └── linux/build-linux.sh   # .deb package + universal .tar.gz with custom install.sh
 ├── Caddyfile                  # HTTPS/WSS reverse-proxy template for self-hosting
-├── package-aorta.ps1           # Windows release builder + V01 anti-leak whitelist + SHA256SUMS
-└── .github/workflows/ci.yml   # Matrix CI (ubuntu-latest, macos-latest, windows-latest)
+├── package-aorta.ps1           # Windows portable builder + V01 anti-leak whitelist + SHA256SUMS
+└── .github/workflows/         # Matrix CI (ci.yml) & automated Release installers (release.yml)
 ```
 
 ---

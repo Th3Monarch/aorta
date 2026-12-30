@@ -1,0 +1,299 @@
+name: Release Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build & publish (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows Installer (.exe + .zip)
+    runs-on: windows-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $ver = $tag -replace '^v', ''
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Building Aorta $ver (tag: $tag)"
+
+      - name: Install Blood v0.0.26 (Windows x86_64)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip" -OutFile "$env:TEMP\blood.zip"
+          $dest = Join-Path $env:LOCALAPPDATA "Programs\Blood"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          Expand-Archive -Path "$env:TEMP\blood.zip" -DestinationPath "$env:TEMP\blood_extract" -Force
+          $inner = Get-ChildItem -Path "$env:TEMP\blood_extract" | Select-Object -First 1
+          if (Test-Path (Join-Path $inner.FullName "bin\blood.exe")) {
+            Copy-Item -Path "$($inner.FullName)\*" -Destination $dest -Recurse -Force
+          } else {
+            Copy-Item -Path "$env:TEMP\blood_extract\*" -Destination $dest -Recurse -Force
+          }
+          "$dest\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Check & test workspace
+        shell: pwsh
+        run: |
+          blood --version
+          blood check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          blood test --engine native
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build portable Windows release
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          .\package-aorta.ps1 -OutDir dist -PackageName "Aorta-$ver-windows-x64-portable"
+
+      - name: Build Inno Setup installer (.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $iscc = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            Write-Host "Installing Inno Setup 6 via Chocolatey..."
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $iscc = @(
+              "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+              "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+            ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found after install." }
+          $stageDir = Join-Path $PWD "dist\Aorta-$ver-windows-x64-portable"
+          $outDir = Join-Path $PWD "dist"
+          & $iscc "/DAppVersion=$ver" "/DStageDir=$stageDir" "/DOutDir=$outDir" "installer\windows\aorta.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item "dist\Aorta-$ver-windows-x64-setup.exe", "dist\Aorta-$ver-windows-x64-portable.zip" | Format-Table Name, Length -AutoSize
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            dist/Aorta-${{ steps.meta.outputs.version }}-windows-x64-setup.exe
+            dist/Aorta-${{ steps.meta.outputs.version }}-windows-x64-portable.zip
+          if-no-files-found: error
+
+  build-macos:
+    name: macOS Installer (.dmg)
+    runs-on: macos-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Install Blood v0.0.26 (macOS arm64)
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.local/blood"
+          BLOOD_BIN="$(find "$HOME/.local/blood" -type f -name blood | head -n 1)"
+          chmod +x "$BLOOD_BIN"
+          echo "$(dirname "$BLOOD_BIN")" >> "$GITHUB_PATH"
+
+      - name: Check & test workspace
+        shell: bash
+        run: |
+          blood --version
+          blood check
+          blood test --engine native
+
+      - name: Build release binaries & DMG installer
+        shell: bash
+        run: |
+          mkdir -p dist
+          blood build --release server.main -o dist/aorta-server
+          blood build --release client.main -o dist/aorta
+          bash installer/macos/build-dmg.sh "${{ steps.meta.outputs.version }}" dist
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: dist/Aorta-${{ steps.meta.outputs.version }}-macos-*.dmg
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux Installers (.deb + .tar.gz)
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux desktop headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfreetype-dev libharfbuzz-dev libfontconfig1-dev \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+            libdbus-1-dev pkg-config dpkg-dev
+
+      - name: Install Blood v0.0.26 (Linux)
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz" -o /tmp/blood.tar.gz
+          mkdir -p "$HOME/.local/blood"
+          tar -xzf /tmp/blood.tar.gz -C "$HOME/.local/blood"
+          BLOOD_BIN="$(find "$HOME/.local/blood" -type f -name blood | head -n 1)"
+          chmod +x "$BLOOD_BIN"
+          echo "$(dirname "$BLOOD_BIN")" >> "$GITHUB_PATH"
+
+      - name: Check & test workspace
+        shell: bash
+        run: |
+          blood --version
+          blood check
+          blood test --engine native
+
+      - name: Build release binaries & Linux installers
+        shell: bash
+        run: |
+          mkdir -p dist
+          blood build --release server.main -o dist/aorta-server
+          blood build --release client.main -o dist/aorta
+          bash installer/linux/build-linux.sh "${{ steps.meta.outputs.version }}" dist
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: |
+            dist/Aorta-${{ steps.meta.outputs.version }}-linux-*.deb
+            dist/Aorta-${{ steps.meta.outputs.version }}-linux-*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum Aorta-* | sort -k2 > SHA256SUMS.txt
+          ls -lh
+          echo "---"
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build-windows.outputs.tag }}
+          VER: ${{ needs.build-windows.outputs.version }}
+        shell: bash
+        run: |
+          cat > /tmp/release-notes.md <<EOF
+          # Aorta ${TAG}
+
+          Native GPU Discord-style chat & voice desktop app built 100% in **Blood \`v0.0.26\`**.
+          Zero Electron. Zero JavaScript runtime. Direct3D 12 (Windows) · Metal (macOS) · wgpu/Vulkan (Linux).
+
+          ## Custom Installers
+
+          | Platform | Package | Notes |
+          | :--- | :--- | :--- |
+          | **Windows x64** | \`Aorta-${VER}-windows-x64-setup.exe\` | Custom Inno Setup wizard (5 languages, desktop/Start Menu icons, \`aorta://\` URL scheme, local server shortcut) |
+          | **Windows x64** | \`Aorta-${VER}-windows-x64-portable.zip\` | Portable bundle (\`Start-Aorta.bat\` + \`aorta.exe\` + \`aorta-server.exe\`) |
+          | **macOS arm64** | \`Aorta-${VER}-macos-arm64.dmg\` | Drag-to-Applications \`Aorta.app\` bundle with \`.icns\`, \`aorta://\` scheme & \`aorta-local\` helper |
+          | **Linux x86_64** | \`Aorta-${VER}-linux-x86_64.deb\` | Debian/Ubuntu package with desktop entry, icon & \`aorta-local\` launcher |
+          | **Linux x86_64** | \`Aorta-${VER}-linux-x86_64.tar.gz\` | Universal tarball with custom ANSI \`./install.sh\` & \`./uninstall.sh\` |
+
+          ## Quick Install Notes
+
+          - **Windows:** Run the setup wizard (\`.exe\`). For the self-hosted local server + client together, launch **"Aorta (Local Server + Client)"** from the Start Menu.
+          - **macOS (Apple Silicon):** Open the \`.dmg\` and drag \`Aorta.app\` into \`Applications\`. Because this open-source build is ad-hoc signed, on first launch right-click **Open** or run:
+            \`\`\`bash
+            xattr -dr com.apple.quarantine /Applications/Aorta.app
+            \`\`\`
+            Local server + client launcher: \`/Applications/Aorta.app/Contents/MacOS/aorta-local\`.
+          - **Linux (Debian/Ubuntu):**
+            \`\`\`bash
+            sudo apt install ./Aorta-${VER}-linux-x86_64.deb
+            \`\`\`
+          - **Linux (other distros):**
+            \`\`\`bash
+            tar -xzf Aorta-${VER}-linux-x86_64.tar.gz
+            cd aorta-${VER}-linux-x86_64 && ./install.sh
+            \`\`\`
+
+          > **Audio note:** Windows ships full real-time WinMM voice chat. macOS and Linux currently compile with a safe POSIX audio stub (\`aorta_audio_posix.c\`).
+
+          ## Checksums (\`SHA256SUMS.txt\`)
+          \`\`\`text
+          $(cat release-assets/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --notes-file /tmp/release-notes.md --title "Aorta ${TAG}" --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" release-assets/* \
+              --repo "${{ github.repository }}" \
+              --title "Aorta ${TAG}" \
+              --notes-file /tmp/release-notes.md \
+              --latest
+          fi
